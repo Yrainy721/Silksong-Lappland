@@ -3,16 +3,18 @@ param(
     [Parameter(Mandatory=$true)][string]$GameRoot,
     [Parameter(Mandatory=$true)][string]$DevelopmentRoot,
     [string]$OutputRoot,
+    [string]$Python,
     [switch]$WithProbe
 )
 $ErrorActionPreference='Stop'
 $game=(Resolve-Path -LiteralPath $GameRoot).Path
 $dev=(Resolve-Path -LiteralPath $DevelopmentRoot).Path
-if(!$OutputRoot){$OutputRoot=Join-Path $dev 'tmp\spine600'}
+if(!$OutputRoot){$OutputRoot=Join-Path $dev 'tmp\spine601'}
 $dest=[IO.Path]::GetFullPath($OutputRoot)
 if($dest -eq $game -or $dest.StartsWith($game+'\',[StringComparison]::OrdinalIgnoreCase)){
     throw 'Build outside the game directory'
 }
+if(!$Python){$Python=Join-Path $dev '.venv\Scripts\python.exe'}
 $managed=Join-Path $game 'Hollow Knight Silksong_Data\Managed'
 $payload=Join-Path $dest 'payload'
 $live=Join-Path $payload 'LapplandMotionLive.dll'
@@ -33,6 +35,8 @@ try{
     $env:LAPPLAND_LIVE_OUTPUT=$dest
     Push-Location -LiteralPath $dev
     try{
+        & $Python -B "$PSScriptRoot\measure.py" $game $dest
+        if($LASTEXITCODE){throw 'Attack measurement failed'}
         & node "$PSScriptRoot\export.cjs"
         if($LASTEXITCODE){throw 'Skeleton export failed'}
     }finally{Pop-Location}
@@ -42,7 +46,7 @@ try{
 }
 $stats=Get-Content -LiteralPath "$dest\export.json" -Raw -Encoding UTF8|ConvertFrom-Json
 if((Get-FileHash -LiteralPath $rig).Hash -ne $stats.sha256){throw 'Pose data mismatch'}
-& $compiler $flags $refs "/out:$live" "/resource:$rig,LapplandDefault.lsr" "$PSScriptRoot\SkeletonBank.cs" "$PSScriptRoot\LapplandMotionLive.cs"
+& $compiler $flags $refs "/out:$live" "/resource:$rig,LapplandDefault.lsr" "$PSScriptRoot\SkeletonBank.cs" "$PSScriptRoot\AttackSelector.cs" "$PSScriptRoot\LapplandMotionLive.cs"
 if($LASTEXITCODE){throw 'Live build failed'}
 Get-FileHash -LiteralPath $live
 
@@ -53,8 +57,10 @@ if($WithProbe){
     [void][IO.Directory]::CreateDirectory($shots)
     $list=@($shots)+@($stats.motions|ForEach-Object {$_[0]})
     [IO.File]::WriteAllLines("$checks\Live600.txt",[string[]]$list,[Text.UTF8Encoding]::new($false))
+    & node "$PSScriptRoot\fixture.cjs" $dest
+    if($LASTEXITCODE){throw 'Test vectors failed'}
     $air=Join-Path $game 'BepInEx\plugins\LapplandAir\LapplandAir.dll'
-    & $compiler $flags $refs "/out:$checks\LapplandLiveProbe.dll" "/reference:$live" "/reference:$air" "$PSScriptRoot\LiveProbe.cs"
+    & $compiler $flags $refs "/out:$checks\LapplandLiveProbe.dll" "/reference:$live" "/reference:$air" "$PSScriptRoot\LiveProbe.cs" "$PSScriptRoot\AttackProbe.cs"
     if($LASTEXITCODE){throw 'Test probe build failed'}
     Get-FileHash -LiteralPath "$checks\LapplandLiveProbe.dll"
 }

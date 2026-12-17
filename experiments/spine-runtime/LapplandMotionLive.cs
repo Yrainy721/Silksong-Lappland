@@ -7,11 +7,14 @@ using UnityEngine;
 using UnityEngine.InputSystem;
 using Lappland.Live;
 
-[BepInPlugin("local.lappland.motionlive","Lappland Motion Live","0.6.0")]
+[BepInPlugin("local.lappland.motionlive","Lappland Motion Live","0.6.1")]
 [BepInDependency("Stitchwork")]
 [DefaultExecutionOrder(31580)]
 public sealed class LapplandMotionLive : BaseUnityPlugin {
     SkeletonBank bank;
+    readonly AttackSelector attacks=new AttackSelector();
+    ReachScale lastReach;
+    int seenCrests;
     Func<IReadOnlyList<string>> paths;
     IReadOnlyList<string> previous;
     bool eligible,failed,muted,shown,announced;
@@ -44,7 +47,7 @@ public sealed class LapplandMotionLive : BaseUnityPlugin {
             var t=Type.GetType("Stitchwork.Packs.PackManager, Stitchwork",true);
             paths=(Func<IReadOnlyList<string>>)Delegate.CreateDelegate(typeof(Func<IReadOnlyList<string>>),
                 t.GetProperty("ActivePackPaths",BindingFlags.Public|BindingFlags.Static).GetGetMethod());
-            Logger.LogInfo("Default outfit movement experiment ready. F8 toggles the live layer.");
+            Logger.LogInfo("Default outfit movement, Hunter and Wanderer ready. F8 toggles the live layer.");
         }catch(Exception e){Fail(e);}
     }
     void Select(){
@@ -66,7 +69,7 @@ public sealed class LapplandMotionLive : BaseUnityPlugin {
         if(eligible&&bank==null){
             bank=new SkeletonBank();
             bank.Read();
-            Logger.LogInfo("Motion bank ready: "+bank.clips.Count+" clips / "+bank.frameCount+" frames / "+(bank.bones.Length-1)+" bones");
+            Logger.LogInfo("Motion bank ready: "+bank.clips.Count+" movement + "+bank.hunter.Count+" Hunter + "+bank.wanderer.Count+" Wanderer / "+bank.frameCount+" frames / "+(bank.bones.Length-1)+" bones");
         }
     }
     void Hide(){
@@ -80,7 +83,7 @@ public sealed class LapplandMotionLive : BaseUnityPlugin {
         if(geometry)Destroy(geometry);
         if(bank!=null&&bank.atlas)Destroy(bank.atlas);
         layer=null;geometry=null;bank=null;uploaded=null;previous=null;
-        hero=null;heroSprite=null;heroMesh=null;
+        hero=null;heroSprite=null;heroMesh=null;attacks.Clear();seenCrests=0;
     }
     void Fail(Exception error){
         failed=true;
@@ -116,12 +119,13 @@ public sealed class LapplandMotionLive : BaseUnityPlugin {
         return clip=="Sprint Air"||clip=="Sprint Air Loop"||clip=="Sprint Air Short"||
             clip=="Air Dash"||clip=="Shuttlecock";
     }
-    void Paint(Segment next,float t,Vector3 scale,Color32 tint) {
+    void Paint(Segment next,float t,Vector3 scale,Color32 tint,ReachScale reach) {
         bool reset=uploaded!=next;
         bool change=lastScale!=scale;
         int n=next.uv.Length;
-        if(reset||t!=lastTime||change){
+        if(reset||t!=lastTime||change||!reach.Same(lastReach)){
             next.Skin(t,bank.parents,bank.bones,bank.positions,scale.x,scale.y);
+            if(next.blade!=null)next.blade.Apply(bank.positions,t,scale.x,scale.y,reach);
             if(reset)geometry.Clear(false);
             geometry.SetVertices(bank.positions,0,n);
             if(reset){
@@ -139,15 +143,20 @@ public sealed class LapplandMotionLive : BaseUnityPlugin {
             }
             geometry.SetColors(bank.colors,0,n);
         }
-        lastScale=scale;lastTint=tint;lastTime=t;uploaded=next;
+        lastReach=reach;lastScale=scale;lastTint=tint;lastTime=t;uploaded=next;
     }
     // Also used by the isolated title-scene tests. No gameplay writes.
-    public bool Draw(tk2dSprite sprite,MeshRenderer mesh,tk2dSpriteAnimationClip clip,int i,float t,bool airborne=false) {
+    public bool Draw(tk2dSprite sprite,MeshRenderer mesh,tk2dSpriteAnimationClip clip,int i,float t,bool airborne=false,HeroController.ConfigGroup equipped=null) {
         if(!Ready||muted||!sprite||!mesh||!mesh.enabled||!mesh.gameObject.activeInHierarchy||
            (!shown&&mesh.forceRenderingOff)||clip==null||clip.name==null||clip.frames==null||
            i<0||i>=clip.frames.Length||!(t>=0&&t<=1))return Fallback();
         Slot[] track;
-        if(!bank.clips.TryGetValue(clip.name,out track)||track.Length!=clip.frames.Length)return Fallback();
+        int crest=0;
+        if(!bank.clips.TryGetValue(clip.name,out track)){
+            crest=attacks.Identify(equipped);
+            if(crest==0||!(crest==1?bank.hunter:bank.wanderer).TryGetValue(clip.name,out track))return Fallback();
+        }
+        if(track.Length!=clip.frames.Length)return Fallback();
         var f=clip.frames[i];var def=sprite.CurrentSprite;
         var cell=track[i];
         if(f==null||def==null||sprite.spriteId!=f.spriteId||sprite.Collection!=f.spriteCollection||
@@ -163,7 +172,12 @@ public sealed class LapplandMotionLive : BaseUnityPlugin {
             last=cell;
         }
         Segment seg=airborne&&cell.variants[4]!=null?cell.variants[4]:cell.variants[phase<0?0:phase+1];
-        Paint(seg,t,sprite.scale,sprite.VertexColor);
+        var reach=crest==0?new ReachScale():attacks.Measure(cell,hero&&heroSprite==sprite);
+        Paint(seg,t,sprite.scale,sprite.VertexColor,reach);
+        if(crest!=0&&(seenCrests&(1<<crest))==0){
+            seenCrests|=1<<crest;
+            Logger.LogInfo("Attack rig active: "+(crest==1?"Hunter":"Wanderer")+" / "+clip.name+" / "+cell.route);
+        }
         layer.gameObject.layer=mesh.gameObject.layer;
         if(layer.sharedMaterial!=mat)layer.sharedMaterial=mat;
         layer.sortingLayerID=mesh.sortingLayerID;
@@ -185,7 +199,7 @@ public sealed class LapplandMotionLive : BaseUnityPlugin {
             return clip.loopStart+(tick-clip.loopStart)%(n-clip.loopStart);
         return tick;
     }
-    public bool Follow(tk2dSprite sprite,MeshRenderer mesh,tk2dSpriteAnimator animator,bool airborne=false){
+    public bool Follow(tk2dSprite sprite,MeshRenderer mesh,tk2dSpriteAnimator animator,bool airborne=false,HeroController.ConfigGroup equipped=null){
         if(!animator||animator.CurrentClip==null)return Fallback();
         var clip=animator.CurrentClip;
         if(clip.frames==null||clip.frames.Length==0)return Fallback();
@@ -194,13 +208,13 @@ public sealed class LapplandMotionLive : BaseUnityPlugin {
         if(!(raw>=0f)||float.IsInfinity(raw))return Fallback();
         int i=animator.CurrentFrame;
         if(i==clip.frames.Length&&clip.wrapMode==tk2dSpriteAnimationClip.WrapMode.Once)
-            return Draw(sprite,mesh,clip,i-1,0,airborne);
+            return Draw(sprite,mesh,clip,i-1,0,airborne,equipped);
         // The public clock divides and multiplies by FPS. If the round trip
         // crossed a boundary, trust the actual tk2d cell for the side of it.
         int tick=(int)raw;
         float t=raw-tick;
         if(ClockIndex(clip,tick)!=i)t=t>.5f?0f:1f;
-        return Draw(sprite,mesh,clip,i,t,airborne);
+        return Draw(sprite,mesh,clip,i,t,airborne,equipped);
     }
     void LateUpdate(){
         if(failed)return;
@@ -220,7 +234,7 @@ public sealed class LapplandMotionLive : BaseUnityPlugin {
             }
             var c=h.cState;
             bool inAir=!c.onGround&&!c.wallSliding&&!c.wallClinging&&!c.wallScrambling;
-            if(Follow(heroSprite,heroMesh,h.AnimCtrl.animator,inAir)&&!announced){
+            if(Follow(heroSprite,heroMesh,h.AnimCtrl.animator,inAir,h.CurrentConfigGroup)&&!announced){
                 announced=true;Logger.LogInfo("Live rig active on "+heroSprite.CurrentSprite.name);
             }
         }catch(Exception error){Fail(error);}

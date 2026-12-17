@@ -61,7 +61,7 @@ const {createCanvas}=from('@napi-rs/canvas');
 const {createHash}=require('node:crypto');
 const {nextIndex}=require('./sample.cjs');
 const hash=data=>createHash('sha256').update(data).digest('hex');
-const dest=path.resolve(process.env.LAPPLAND_LIVE_OUTPUT||path.join(root,'tmp/spine600'),'payload');
+const dest=path.resolve(process.env.LAPPLAND_LIVE_OUTPUT||path.join(root,'tmp/spine601'),'payload');
 const wrap=a=>Math.atan2(Math.sin(a),Math.cos(a));
 const rotate=(x,y,a)=>[x*Math.cos(a)-y*Math.sin(a),x*Math.sin(a)+y*Math.cos(a)];
 function local(b,x,y){return rotate(x-b.x,y-b.y,-b.angle)}
@@ -172,7 +172,7 @@ function frame(a){
   if(weighted)assert.equal(vi,j.vertices.length);
   parts.set(p.name,{p,texture,verts});
  }
- return {bones,poses,sign:reg.sign,parts};
+ return {bones,poses,sign:reg.sign,parts,reach:a.reach};
 }
 // Split hands and guards change triangle counts. Locate the same material
 // point in the next UV mesh instead of pairing unrelated vertex indices.
@@ -192,7 +192,7 @@ function projected(q,u,v){
  }
  return result;
 }
-const buf=Buffer.alloc(48*1024*1024);
+const buf=Buffer.alloc(60*1024*1024);
 let pos=0;
 function byte(v){assert(Number.isInteger(v)&&v>=0&&v<256);buf.writeUInt8(v,pos++)}
 function word(v){assert(Number.isInteger(v)&&v>=0&&v<65536);pos=buf.writeUInt16LE(v,pos)}
@@ -254,6 +254,27 @@ function segment(a,b,atlas,label){
   }
  }
 }
+// One set of material weights and two target offsets for the same blade.
+// The game decides the live collider scale. No vertex on the hilt is moved.
+function emitReach(a,b){
+ const meta=a.reach;
+ let base=0,found;
+ for(const [name,{p,verts}] of a.parts){
+   if(name===meta.part){found=p;break}
+   base+=verts.length;
+ }
+ assert(found?.slide?.length,'Missing weapon section');
+ const touched=[];
+ for(let j=0;j<found.slide.length;j++)if(found.slide[j]>1e-6)touched.push([base+j,found.slide[j]]);
+ assert(touched.length>0);
+ word(touched.length);
+ for(const [i,s]of touched){word(i);float(s)}
+ for(const r of [a.reach,b.reach]){
+   r.axis.forEach(float);
+   float(r.weight);
+ }
+}
+
 async function main(){
  const set=await outfit('base');
  assert.equal(set.front.sourceVersion,'3.5.51');
@@ -275,15 +296,21 @@ async function main(){
   });
   tracks.push({c,slots});
  }
+ const attacks=require('./reach.cjs').makeAttacks(set,v,frame,dest);
+ stats.attackClips=attacks.length;
+ stats.attackFrames=attacks.reduce((n,c)=>n+c.slots.length,0);
+ stats.attackAir=attacks.reduce((n,c)=>n+c.slots.filter(s=>s.keys.has(3)).length,0);
  const atlas=makeAtlas(set.front.tex);
  const first=tracks[0].slots[0].keys.get(-1);
  stats.bones=first.bones.length-1;stats.atlas=[atlas.W,atlas.H];
- int(0x3253524c);
+ int(0x3353524c);
  int(atlas.png.length);atlas.png.copy(buf,pos);pos+=atlas.png.length;
  word(first.bones.length);
  for(const b of first.bones){word(b.parent+2);str(b.name)}
- word(tracks.length);
- for(const {c,slots} of tracks){
+ word(tracks.length+attacks.length);
+ for(const {c,slots,id:crest,route,profile,charge} of [...tracks,...attacks]){
+  byte(crest||0);
+  if(crest){byte(route);profile.scale.forEach(float);profile.pos.forEach(float);charge.forEach(float);byte(profile.long===true?1:0)}
   str(c.name);word(slots.length);
   for(const [i,cell]of slots.entries()){
    str(cell.name);
@@ -294,6 +321,7 @@ async function main(){
     const id=phase===3?3:(phase>=0&&phase<2?phase+1:-1);
     const target=next.keys.get(id)||next.keys.get(-1);
     segment(pose,target,atlas,c.name+' '+i);
+    if(crest)emitReach(pose,pose.sign===target.sign?target:pose);
    }
   }
  }
@@ -301,7 +329,7 @@ async function main(){
  stats.bytes=pos;stats.sha256=hash(payload);
  fs.mkdirSync(dest,{recursive:true});
  fs.writeFileSync(path.join(dest,'LapplandDefault.lsr'),payload);
- fs.writeFileSync(path.join(dest,'../export.json'),JSON.stringify({...stats,motions:tracks.map(({c,slots})=>[c.name,slots.length,c.fps])},null,2));
+ fs.writeFileSync(path.join(dest,'../export.json'),JSON.stringify({...stats,attacks:attacks.map(({id,c,route,slots})=>[id,c.name,route,slots.length,c.fps]),motions:tracks.map(({c,slots})=>[c.name,slots.length,c.fps])},null,2));
  console.log(stats);
 }
 main().catch(e=>{console.error(e);process.exitCode=1});

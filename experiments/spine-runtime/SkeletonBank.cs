@@ -20,6 +20,7 @@ namespace Lappland.Live {
     }
     internal sealed class Segment {
         public Key[] keys;
+        public Blade blade;
         public float orientation;
         public Vector2[] uv;
         public Color32[] ink;
@@ -96,10 +97,16 @@ namespace Lappland.Live {
     }
     internal sealed class Slot {
         public string name;
+        public Strike route;
+        public Vector2 scale,position;
+        public float chargeA,chargeB;
+        public bool longNeedle;
         public Segment[] variants=new Segment[5]; // ordinary, three sprint exits, airborne variant
     }
     internal sealed class SkeletonBank {
         public readonly Dictionary<string,Slot[]> clips=new Dictionary<string,Slot[]>(StringComparer.Ordinal);
+        public readonly Dictionary<string,Slot[]> hunter=new Dictionary<string,Slot[]>(StringComparer.Ordinal);
+        public readonly Dictionary<string,Slot[]> wanderer=new Dictionary<string,Slot[]>(StringComparer.Ordinal);
         public int[] parents;
         public Transform2[] bones;
         public Vector3[] positions,normals;
@@ -114,7 +121,7 @@ namespace Lappland.Live {
             int capacity=0;
             using(var stream=typeof(SkeletonBank).Assembly.GetManifestResourceStream("LapplandDefault.lsr"))
             using(var r=new BinaryReader(stream)){
-                if(r.ReadUInt32()!=0x3253524c)throw new InvalidDataException("File format");
+                if(r.ReadUInt32()!=0x3353524c)throw new InvalidDataException("File format");
                 int length=r.ReadInt32();
                 if(length<8||length>16000000)throw new InvalidDataException("Texture");
                 png=r.ReadBytes(length);
@@ -128,18 +135,34 @@ namespace Lappland.Live {
                 }
                 int num=r.ReadUInt16();
                 for(int j=0;j<num;j++){
+                    byte crest=r.ReadByte();
+                    if(crest>2)throw new InvalidDataException("Crest");
+                    Strike route=Strike.None;
+                    var scale=Vector2.one;
+                    var position=Vector2.zero;
+                    float chargeA=0f,chargeB=0f;
+                    bool longNeedle=false;
+                    if(crest!=0){
+                        route=(Strike)r.ReadByte();
+                        if(route==Strike.None||route>Strike.Recoil)throw new InvalidDataException("Attack ID");
+                        scale=new Vector2(r.ReadSingle(),r.ReadSingle());
+                        position=new Vector2(r.ReadSingle(),r.ReadSingle());
+                        chargeA=r.ReadSingle();chargeB=r.ReadSingle();longNeedle=r.ReadByte()!=0;
+                    }
                     string name=Text(r);
                     Slot[] track=new Slot[r.ReadUInt16()];
-                    clips.Add(name,track);
+                    (crest==0?clips:(crest==1?hunter:wanderer)).Add(name,track);
                     frameCount+=track.Length;
                     for(int f=0;f<track.Length;f++){
-                        Slot cell=new Slot{name=Text(r)};
+                        Slot cell=new Slot{name=Text(r),route=route,scale=scale,position=position,
+                            chargeA=chargeA,chargeB=chargeB,longNeedle=longNeedle};
                         track[f]=cell;
                         int count=r.ReadByte();
                         for(int k=0;k<count;k++){
                             int id=r.ReadByte();
                             if(id>=cell.variants.Length||cell.variants[id]!=null)throw new InvalidDataException("Duplicate variant");
                             Segment seg=new Segment(r,n);
+                            if(crest!=0)seg.blade=new Blade(r,seg.uv.Length);
                             cell.variants[id]=seg;
                             capacity=Math.Max(capacity,seg.uv.Length);
                         }

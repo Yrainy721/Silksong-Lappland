@@ -8,13 +8,13 @@ using BepInEx;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 
-[BepInPlugin("local.lappland.qa.live","Lappland Live Test","0.6.0")]
+[BepInPlugin("local.lappland.qa.live","Lappland Live Test","0.6.1")]
 [BepInDependency("local.lappland.motionlive")]
 [BepInDependency("local.lappland.air")]
-public sealed class LapplandQA600 : BaseUnityPlugin {
+public sealed partial class LapplandQA600 : BaseUnityPlugin {
     static string Home {get{return Path.GetDirectoryName(Application.dataPath);}}
     static bool Title {get{return SceneManager.GetActiveScene().name=="Menu_Title";}}
-    const int W=640,H=480;
+    static int W=640,H=480;
     readonly List<string> log=new List<string>();
     Camera cam;
     RenderTexture rt;
@@ -243,6 +243,8 @@ public sealed class LapplandQA600 : BaseUnityPlugin {
             VerifyAir(lib,writer);
         }
         VerifyClock(lib,lines);
+        var attacks=VerifyAttacks(lib);
+        while(attacks.MoveNext())yield return attacks.Current;
         live.Draw(sprite,mr,null,-1,0);
         cam.targetTexture=null;Destroy(cam.gameObject);Destroy(rig);Destroy(tex);RenderTexture.ReleaseTemporary(rt);
         Note("TEST Finished");
