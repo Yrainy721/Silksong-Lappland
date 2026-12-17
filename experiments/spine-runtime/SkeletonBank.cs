@@ -21,6 +21,7 @@ namespace Lappland.Live {
     internal sealed class Segment {
         public Key[] keys;
         public Blade blade;
+        public SpinCore spin;
         public float orientation;
         public Vector2[] uv;
         public Color32[] ink;
@@ -101,12 +102,33 @@ namespace Lappland.Live {
         public Vector2 scale,position;
         public float chargeA,chargeB;
         public bool longNeedle;
-        public Segment[] variants=new Segment[5]; // ordinary, three sprint exits, airborne variant
+        public Segment[] variants=new Segment[5]; // ordinary, three sprint exits or channel phases, air
     }
     internal sealed class SkeletonBank {
         public readonly Dictionary<string,Slot[]> clips=new Dictionary<string,Slot[]>(StringComparer.Ordinal);
         public readonly Dictionary<string,Slot[]> hunter=new Dictionary<string,Slot[]>(StringComparer.Ordinal);
         public readonly Dictionary<string,Slot[]> wanderer=new Dictionary<string,Slot[]>(StringComparer.Ordinal);
+        readonly Dictionary<string,Slot[]> beast=new Dictionary<string,Slot[]>(StringComparer.Ordinal);
+        readonly Dictionary<string,Slot[]> shaman=new Dictionary<string,Slot[]>(StringComparer.Ordinal);
+        readonly Dictionary<string,Slot[]> rage=new Dictionary<string,Slot[]>(StringComparer.Ordinal);
+        Dictionary<string,Slot[]> Library(int crest){
+            switch(crest){
+                case 0:return clips;
+                case 1:return hunter;
+                case 2:return wanderer;
+                case 3:return beast;
+                case 4:return shaman;
+                case 5:return rage;
+                default:throw new InvalidDataException("Crest");
+            }
+        }
+        public bool Find(int crest,string name,out Slot[] track){
+            // Rage replaces only part of the Warrior group. Spin clips
+            // already have distinct names in the shared Warrior library.
+            if(Library(crest).TryGetValue(name,out track))return true;
+            return crest==5&&beast.TryGetValue(name,out track);
+        }
+        public int ExtraCount {get{return beast.Count+shaman.Count+rage.Count;}}
         public int[] parents;
         public Transform2[] bones;
         public Vector3[] positions,normals;
@@ -121,7 +143,7 @@ namespace Lappland.Live {
             int capacity=0;
             using(var stream=typeof(SkeletonBank).Assembly.GetManifestResourceStream("LapplandDefault.lsr"))
             using(var r=new BinaryReader(stream)){
-                if(r.ReadUInt32()!=0x3353524c)throw new InvalidDataException("File format");
+                if(r.ReadUInt32()!=0x3453524c)throw new InvalidDataException("File format");
                 int length=r.ReadInt32();
                 if(length<8||length>16000000)throw new InvalidDataException("Texture");
                 png=r.ReadBytes(length);
@@ -136,7 +158,7 @@ namespace Lappland.Live {
                 int num=r.ReadUInt16();
                 for(int j=0;j<num;j++){
                     byte crest=r.ReadByte();
-                    if(crest>2)throw new InvalidDataException("Crest");
+                    if(crest>5)throw new InvalidDataException("Crest");
                     Strike route=Strike.None;
                     var scale=Vector2.one;
                     var position=Vector2.zero;
@@ -144,14 +166,14 @@ namespace Lappland.Live {
                     bool longNeedle=false;
                     if(crest!=0){
                         route=(Strike)r.ReadByte();
-                        if(route==Strike.None||route>Strike.Recoil)throw new InvalidDataException("Attack ID");
+                        if((crest<3&&route==Strike.None)||route>Strike.SpinRage)throw new InvalidDataException("Attack ID");
                         scale=new Vector2(r.ReadSingle(),r.ReadSingle());
                         position=new Vector2(r.ReadSingle(),r.ReadSingle());
                         chargeA=r.ReadSingle();chargeB=r.ReadSingle();longNeedle=r.ReadByte()!=0;
                     }
                     string name=Text(r);
                     Slot[] track=new Slot[r.ReadUInt16()];
-                    (crest==0?clips:(crest==1?hunter:wanderer)).Add(name,track);
+                    Library(crest).Add(name,track);
                     frameCount+=track.Length;
                     for(int f=0;f<track.Length;f++){
                         Slot cell=new Slot{name=Text(r),route=route,scale=scale,position=position,
@@ -162,7 +184,8 @@ namespace Lappland.Live {
                             int id=r.ReadByte();
                             if(id>=cell.variants.Length||cell.variants[id]!=null)throw new InvalidDataException("Duplicate variant");
                             Segment seg=new Segment(r,n);
-                            if(crest!=0)seg.blade=new Blade(r,seg.uv.Length);
+                            if(route==Strike.Spin||route==Strike.SpinRage)seg.spin=new SpinCore(r,seg.uv.Length);
+                            else if(route!=Strike.None)seg.blade=new Blade(r,seg.uv.Length);
                             cell.variants[id]=seg;
                             capacity=Math.Max(capacity,seg.uv.Length);
                         }

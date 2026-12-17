@@ -58,6 +58,9 @@ def profile(go,parent=None):
             shape=c.read_typetree()
             for path in shape['m_Points']['m_Paths']:
                 contours.append([(p['x']+shape['m_Offset']['x'],p['y']+shape['m_Offset']['y']) for p in path])
+        if has_field(c,'travelDistance') and has_field(c,'travelDuration'):
+            d=c.read_typetree()
+            t['travel']=[d['travelDistance'],d['travelDuration']]
         if has_field(c,'longNeedleScale'):
             d=c.read_typetree()
             t['scale']=list(d['scale'].values())[:2]
@@ -93,7 +96,9 @@ def clips(name):
     return {c['name']:c for c in lib.read_typetree()['clips'] if c['frames']}
 
 def extract(group,lib,colname,bundle):
-    group=next(g for g in cfg if groupname(g)==group)
+    rage=group=='Rage'
+    basegroup=next(g for g in cfg if groupname(g)==('Warrior' if rage else group))
+    group=ht['specialConfigs'][0] if rage else basegroup
     tracks=clips(lib)
     en=UnityPy.load(str(base/('herocollections_assets_'+bundle+'.bundle')))
     col=next(o for o in en.objects if has_field(o,'spriteDefinitions') and o.read_typetree()['spriteCollectionName']==colname)
@@ -101,7 +106,11 @@ def extract(group,lib,colname,bundle):
     textures={}
     result={}
     targets={k:obj(hero,group[k]) for k in list(group)[2:]}
-    for child in children(obj(hero,group['ActiveRoot'])):
+    for child in children(obj(hero,basegroup['ActiveRoot'])):
+        if cname(child)==('DashSlash Rage' if rage else 'DashSlash') and groupname(basegroup) in ('Warrior','Shaman'):
+            targets['DashStab']=child
+        if cname(child)==('SpinSlashRage' if rage else 'SpinSlash'):
+            targets['Spin']=child
         if cname(child)=='RecoilStab':
             targets['RecoilStab']=child
     for k,go in targets.items():
@@ -118,11 +127,19 @@ def extract(group,lib,colname,bundle):
             t['fps']=clip['fps']
             t['frames']=[]
             for f in clip['frames']:
-                assert f['spriteCollection']['m_PathID']==col.path_id
+                if f['spriteCollection']['m_PathID']!=col.path_id:
+                    # Shaman's first two effect cells reference Knight's blank.
+                    assert bundle=='crestshaman' and f['spriteId']==717 and len(t['frames'])<2
+                    t['frames'].append(dict(event=None,ink=None))
+                    continue
                 slot=tree['spriteDefinitions'][f['spriteId']]
                 page=slot['materialId']
                 if page not in textures:
-                    tex=obj(col,tree['textures'][page])
+                    # Screen and regular materials can share one texture.
+                    mat=obj(col,tree['materials'][page])
+                    tex=obj(mat,dict(mat.read_typetree()['m_SavedProperties']['m_TexEnvs'])['_MainTex']['m_Texture']) if mat else None
+                    if not tex:
+                        tex=obj(col,tree['textures'][page])
                     textures[page]=tex.read().image
                 ref=({'x':t['pos'][0],'y':t['pos'][1]}, {'x':t['scale'][0],'y':t['scale'][1]},t['angle'])
                 pts=samples(textures[page],slot,ref)
@@ -132,6 +149,9 @@ def extract(group,lib,colname,bundle):
     return result
 
 info={'game':version,'Hunter':extract('Default','Knight','Knight','shared'),
-      'Wanderer':extract('Wanderer','Hornet CrestWeapon Dagger Anim','Hornet CrestWeapon Dagger Cln','crestwanderer')}
+      'Wanderer':extract('Wanderer','Hornet CrestWeapon Dagger Anim','Hornet CrestWeapon Dagger Cln','crestwanderer'),
+      'Warrior':extract('Warrior','Hornet CrestWeapon Warrior Anim','Hornet CrestWeapon Warrior Cln','crestbeast'),
+      'Rage':extract('Rage','Hornet CrestWeapon Warrior Anim','Hornet CrestWeapon Warrior Cln','crestbeast'),
+      'Shaman':extract('Shaman','Hornet CrestWeapon Shaman Anim','Hornet CrestWeapon Shaman Cln','crestshaman')}
 dest.mkdir(parents=True,exist_ok=True)
 (dest/'ranges.json').write_text(json.dumps(info,indent=2),encoding='utf8')

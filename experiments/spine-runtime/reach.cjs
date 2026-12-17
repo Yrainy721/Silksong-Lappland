@@ -98,8 +98,7 @@ function material(s,u,v){
  const [x,y]=s.guard,dx=s.tip[0]-x,dy=s.tip[1]-y;
  return ((u-x)*dx+(v-y)*dy)/(dx*dx+dy*dy);
 }
-const seam=.50;
-function cutBlade(p,s,offset){
+function cutBlade(p,s,offset,seam=.50){
  const pieces=split({...p,xy:p.uv,uv:p.xy},(u,v)=>material(s,u,v)-seam);
  p.xy=[];p.tri=[];p.uv=[];p.slide=[];
  for(const q of pieces){
@@ -121,7 +120,7 @@ function axes(profile,goal,weight){
  const dx=(x*c+y*s)*weight,dy=(-x*s+y*c)*weight;
  return [c*dx,s*dx,-s*dy,c*dy];
 }
-function solve(set,c,i,a,side,key,profile,tag,trace){
+function solve(set,c,i,a,side,key,profile,tag,trace,spare){
  const s=fit.base[side],other=fit.base[1-side];
  const hand=s.side,depth=side?'depthNear':'depthFar';
  const k={...a.hands,near:a.hands.near.slice(),far:a.hands.far.slice()};
@@ -149,12 +148,18 @@ function solve(set,c,i,a,side,key,profile,tag,trace){
    if(hand==='near'&&!k.freeLeft&&/^(?:Slash$|Wanderer Dash Attack$|Wanderer RecoilStab)/.test(c.name)){
      k.far=[113-roll,96-roll,14-roll];k.depthFar=.66;
    }
-   if(hand==='far'&&/^(?:SlashAlt|Slash_Charged|Copy of Slash_Charged|Dash Attack|Wanderer Dash Attack Alt)/.test(c.name)){
+   if(hand==='far'&&/^(?:SlashAlt|Slash_Charged|Copy of Slash_Charged|Dash Attack|NeedleArt Dash|Wanderer Dash Attack Alt)/.test(c.name)){
      k.near=[111-roll,75-roll,13-roll];k.depthNear=.75;
    }
    if(/^DownSlash/.test(c.name)){
      if(side){k.far=[22-roll,4-roll,-4-roll];k.depthFar=.62;}
      else {k.near=[121-roll,98-roll,-25-roll];k.depthNear=.57;}
+   }
+   if(spare){
+     const [arm,forearm,sword,length]=spare;
+     const passive=side?'far':'near';
+     k[passive]=[arm-roll,forearm-roll,sword-roll];
+     k[side?'depthFar':'depthNear']=length;
    }
    // Start from a true arm solve, then point the weapon at the selected
    // contour. Grounded poses retain the original floor guard.
@@ -183,7 +188,7 @@ function solve(set,c,i,a,side,key,profile,tag,trace){
      s.end[1]+(s.guard[1]-s.end[1])*s.reach]),m.center);
  });
  assert(active,tag+' weapon');
- layers(set,c,i,pose);
+ layers(set,c.name==='NeedleArt Dash'?{...c,name:'Dash Attack Slash'}:c,i,pose);
  // Continue to show the far grip when this backswing crosses the knee.
  if(c.name==='DownSlashAlt'){
    const list=pose.list;
@@ -200,6 +205,11 @@ function solve(set,c,i,a,side,key,profile,tag,trace){
  pose.reach={part:active.name,axis:axes(profile,goal,weight),goal,center,weight};
  const visible=visibility(pose,'base',{f:{p:center},n:{p:center}},side?'near':'far');
  assert(visible.visible>.98&&visible.cross<.015,tag+' active hand hidden');
+ if(spare&&otherHand){
+   const point={p:otherHand.center};
+   const inactive=visibility(pose,'base',{f:point,n:point},other.side);
+   assert(inactive.visible>.90&&inactive.cross<.08,tag+' hidden spare grip');
+ }
  trace.push({tag,side,visible:visible.visible,cross:visible.cross,body:c.name,i,original:original&&round(original),center:round(center),
    spare:otherHand?round(otherHand.center):null,baseTip:round(before),goal:round(goal),tip:round(tip),
    weight,axis:round(pose.reach.axis),drift,palmDiff,blade:active.name,
@@ -237,4 +247,4 @@ function makeAttacks(set,v,frame,dest){
  fs.writeFileSync(path.join(dest,'..','reach.json'),JSON.stringify(trace,null,1));
  return tracks;
 }
-module.exports={makeAttacks};
+module.exports={makeAttacks,solve,cutBlade};

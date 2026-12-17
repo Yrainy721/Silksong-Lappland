@@ -7,7 +7,7 @@ namespace Lappland.Live {
     // The normal attack and its body use opposite altAttack values. These IDs
     // name the hitbox chosen before that flag changes, not the sprite clip.
     internal enum Strike : byte {
-        None, Normal, Alternate, Up, Down, AlternateDown, Wall, Dash, DashAlt, Charge, Recoil
+        None, Normal, Alternate, Up, Down, AlternateDown, Wall, Dash, DashAlt, Charge, Recoil, Spin, SpinRage
     }
 
     internal struct ReachScale {
@@ -46,8 +46,10 @@ namespace Lappland.Live {
             }
             start=new End(r);end=new End(r);
         }
-        public void Apply(Vector3[] mesh,float t,float sx,float sy,ReachScale scale){
+        public void Apply(Vector3[] mesh,float t,float sx,float sy,ReachScale scale,float cosine=1f,float sine=0f){
             Vector2 delta=Vector2.LerpUnclamped(start.Delta(scale),end.Delta(scale),t);
+            if(cosine!=1f||sine!=0f)
+                delta=new Vector2(cosine*delta.x-sine*delta.y,sine*delta.x+cosine*delta.y);
             Vector3 d=new Vector3(-delta.x*sx/64f,-delta.y*sy/64f,0);
             for(int i=0;i<indices.Length;i++)mesh[indices[i]]+=d*material[i];
         }
@@ -66,25 +68,37 @@ namespace Lappland.Live {
         public void Clear(){
             group=null;root=null;attack=null;poly=null;second=null;route=Strike.None;crest=0;
         }
-        public int Identify(HeroController.ConfigGroup next){
+        public int Identify(HeroController.ConfigGroup next,bool rage){
             if(next==null||!next.ActiveRoot){Clear();return 0;}
             if(!ReferenceEquals(next,group)||root!=next.ActiveRoot){
                 Clear();group=next;root=next.ActiveRoot;
                 string name=root.name;
-                crest=name=="Default"?1:(name=="Wanderer"?2:0);
+                crest=name=="Default"?1:name=="Wanderer"?2:name=="Warrior"?3:name=="Shaman"?4:0;
+            }
+            if(crest==3||crest==5){
+                int mode=rage?5:3;
+                if(mode!=crest){crest=mode;route=Strike.None;attack=null;poly=null;second=null;}
             }
             return crest;
+        }
+        GameObject Child(string name){
+            var t=root.transform.Find(name);
+            return t?t.gameObject:null;
         }
         void Bind(Strike kind){
             route=kind;attack=null;poly=null;second=null;
             switch(kind){
-                case Strike.Normal: attack=group.NormalSlashObject;break;
-                case Strike.Alternate: attack=group.AlternateSlashObject;break;
-                case Strike.Up: attack=group.UpSlashObject;break;
+                case Strike.Normal: attack=crest==5?Child("Slash Rage"):group.NormalSlashObject;break;
+                case Strike.Alternate: attack=crest==5?Child("AltSlash Rage"):group.AlternateSlashObject;break;
+                case Strike.Up: attack=crest==5?Child("UpSlash Rage"):group.UpSlashObject;break;
                 case Strike.Down: attack=group.DownSlashObject;break;
                 case Strike.AlternateDown: attack=group.AltDownSlashObject;break;
-                case Strike.Wall: attack=group.WallSlashObject;break;
-                case Strike.Dash: attack=group.DashStab;break;
+                case Strike.Wall: attack=crest==5?Child("WallSlash Rage"):group.WallSlashObject;break;
+                case Strike.Dash:
+                    attack=crest<3?group.DashStab:Child(crest==5?"DashSlash Rage":"DashSlash");
+                    break;
+                case Strike.Spin: attack=Child("SpinSlash");break;
+                case Strike.SpinRage: attack=Child("SpinSlashRage");break;
                 case Strike.DashAlt: attack=group.DashStabAlt;break;
                 case Strike.Charge: attack=group.ChargeSlash;break;
                 case Strike.Recoil:
@@ -98,6 +112,9 @@ namespace Lappland.Live {
                 var last=attack.transform.Find("slash 02");
                 if(first)poly=first.GetComponent<PolygonCollider2D>();
                 if(last)second=last.GetComponent<PolygonCollider2D>();
+            }else if(kind==Strike.Charge&&crest==4){
+                var damager=attack.transform.Find("damager");
+                if(damager)poly=damager.GetComponent<PolygonCollider2D>();
             }else poly=attack.GetComponent<PolygonCollider2D>();
         }
         static bool Active(PolygonCollider2D shape){
@@ -119,6 +136,7 @@ namespace Lappland.Live {
             if(route!=cell.route||!attack)Bind(cell.route);
             ReachScale adjustment=new ReachScale();
             if(!attack)return adjustment;
+            bool spin=route==Strike.Spin||route==Strike.SpinRage;
             if(route==Strike.Charge&&crest==1){
                 float ratio=Mathf.Max(ChargeRatio(poly,cell.chargeA),ChargeRatio(second,cell.chargeB));
                 if(ratio>.55f&&ratio<1.55f)adjustment.axes.x=ratio-1f;
@@ -128,14 +146,18 @@ namespace Lappland.Live {
                 Vector3 s=attack.transform.localScale;
                 var ratio=new Vector2(s.x/cell.scale.x,s.y/cell.scale.y);
                 if(Valid(ratio))adjustment.axes=ratio-Vector2.one;
-                Vector2 delta=cell.position-(Vector2)attack.transform.localPosition;
-                if(delta.sqrMagnitude<1.0f)adjustment.shift=delta*64f;
-            }else if(gameplay&&cell.longNeedle){
+                // A Shaman disc continues for up to seven world units.
+                // Keep the sword at release, including the first sub-unit.
+                if(crest!=4&&!spin){
+                    Vector2 delta=cell.position-(Vector2)attack.transform.localPosition;
+                    if(delta.sqrMagnitude<1.0f)adjustment.shift=delta*64f;
+                }
+            }else if(gameplay&&(cell.longNeedle||spin)){
                 // Anticipation and recovery can outlive the enabled collider.
                 // Follow the same fallback as NailAttackBase.OnSlashStarting.
                 var tool=GlobalSettings.Gameplay.LongNeedleTool;
                 if(tool&&tool.IsEquipped){
-                    Vector2 k=GlobalSettings.Gameplay.LongNeedleMultiplier;
+                    Vector2 k=spin?new Vector2(1.1f,1.1f):GlobalSettings.Gameplay.LongNeedleMultiplier;
                     if(route==Strike.Up)k=new Vector2(k.y,k.x);
                     if(Valid(k))adjustment.axes=k-Vector2.one;
                 }

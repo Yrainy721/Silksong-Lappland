@@ -7,7 +7,7 @@ using UnityEngine;
 using UnityEngine.InputSystem;
 using Lappland.Live;
 
-[BepInPlugin("local.lappland.motionlive","Lappland Motion Live","0.6.1")]
+[BepInPlugin("local.lappland.motionlive","Lappland Motion Live","0.6.2")]
 [BepInDependency("Stitchwork")]
 [DefaultExecutionOrder(31580)]
 public sealed class LapplandMotionLive : BaseUnityPlugin {
@@ -26,7 +26,8 @@ public sealed class LapplandMotionLive : BaseUnityPlugin {
     HeroController hero;
     MeshRenderer heroMesh;
     Slot last;
-    int phase=-2;
+    int phase=-2,channel=-1;
+    static readonly string[] Crests={"","Hunter","Wanderer","Beast","Shaman","Beast (rage)"};
     Segment uploaded;
     Vector3 lastScale;
     Color32 lastTint;
@@ -47,7 +48,7 @@ public sealed class LapplandMotionLive : BaseUnityPlugin {
             var t=Type.GetType("Stitchwork.Packs.PackManager, Stitchwork",true);
             paths=(Func<IReadOnlyList<string>>)Delegate.CreateDelegate(typeof(Func<IReadOnlyList<string>>),
                 t.GetProperty("ActivePackPaths",BindingFlags.Public|BindingFlags.Static).GetGetMethod());
-            Logger.LogInfo("Default outfit movement, Hunter and Wanderer ready. F8 toggles the live layer.");
+            Logger.LogInfo("Default outfit movement, Hunter, Wanderer, Beast and Shaman ready. F8 toggles the live layer.");
         }catch(Exception e){Fail(e);}
     }
     void Select(){
@@ -69,13 +70,13 @@ public sealed class LapplandMotionLive : BaseUnityPlugin {
         if(eligible&&bank==null){
             bank=new SkeletonBank();
             bank.Read();
-            Logger.LogInfo("Motion bank ready: "+bank.clips.Count+" movement + "+bank.hunter.Count+" Hunter + "+bank.wanderer.Count+" Wanderer / "+bank.frameCount+" frames / "+(bank.bones.Length-1)+" bones");
+            Logger.LogInfo("Motion bank ready: "+bank.clips.Count+" movement + "+bank.hunter.Count+" Hunter + "+bank.wanderer.Count+" Wanderer + "+bank.ExtraCount+" Beast/Shaman / "+bank.frameCount+" frames / "+(bank.bones.Length-1)+" bones");
         }
     }
     void Hide(){
         if(layer)layer.enabled=false;
         if(shown&&hidden)hidden.forceRenderingOff=false;
-        shown=false;hidden=null;last=null;phase=-2;
+        shown=false;hidden=null;last=null;phase=-2;channel=-1;
     }
     void Release(){
         Hide();
@@ -126,6 +127,7 @@ public sealed class LapplandMotionLive : BaseUnityPlugin {
         if(reset||t!=lastTime||change||!reach.Same(lastReach)){
             next.Skin(t,bank.parents,bank.bones,bank.positions,scale.x,scale.y);
             if(next.blade!=null)next.blade.Apply(bank.positions,t,scale.x,scale.y,reach);
+            if(next.spin!=null)next.spin.Apply(bank.positions,t,scale.x,scale.y,reach,bank.bones[0]);
             if(reset)geometry.Clear(false);
             geometry.SetVertices(bank.positions,0,n);
             if(reset){
@@ -146,15 +148,15 @@ public sealed class LapplandMotionLive : BaseUnityPlugin {
         lastReach=reach;lastScale=scale;lastTint=tint;lastTime=t;uploaded=next;
     }
     // Also used by the isolated title-scene tests. No gameplay writes.
-    public bool Draw(tk2dSprite sprite,MeshRenderer mesh,tk2dSpriteAnimationClip clip,int i,float t,bool airborne=false,HeroController.ConfigGroup equipped=null) {
+    public bool Draw(tk2dSprite sprite,MeshRenderer mesh,tk2dSpriteAnimationClip clip,int i,float t,bool airborne=false,HeroController.ConfigGroup equipped=null,bool rage=false) {
         if(!Ready||muted||!sprite||!mesh||!mesh.enabled||!mesh.gameObject.activeInHierarchy||
            (!shown&&mesh.forceRenderingOff)||clip==null||clip.name==null||clip.frames==null||
            i<0||i>=clip.frames.Length||!(t>=0&&t<=1))return Fallback();
         Slot[] track;
         int crest=0;
         if(!bank.clips.TryGetValue(clip.name,out track)){
-            crest=attacks.Identify(equipped);
-            if(crest==0||!(crest==1?bank.hunter:bank.wanderer).TryGetValue(clip.name,out track))return Fallback();
+            crest=attacks.Identify(equipped,rage);
+            if(crest==0||!bank.Find(crest,clip.name,out track))return Fallback();
         }
         if(track.Length!=clip.frames.Length)return Fallback();
         var f=clip.frames[i];var def=sprite.CurrentSprite;
@@ -166,17 +168,24 @@ public sealed class LapplandMotionLive : BaseUnityPlugin {
         if(shown&&hidden!=mesh)Hide();
         Attach(sprite);
         if(last!=cell){
-            if(Sprint(clip.name))phase=-1;
+            // Only a held Air may enter the landing variants. Interrupted
+            // casts and ground startups must not inherit a stale hand pose.
+            if(crest==4&&clip.name=="BindCharge Air"){
+                channel=i==3?2:(i>=4&&i<7?i-4:-1);
+            }else if(crest!=4||clip.name!="BindCharge Ground Land"||i>=3)channel=-1;
+            if(crest!=0)phase=-2;
+            else if(Sprint(clip.name))phase=-1;
             else if(phase>=-1&&phase<2&&cell.variants[phase+2]!=null)phase++;
             else phase=-2;
             last=cell;
         }
-        Segment seg=airborne&&cell.variants[4]!=null?cell.variants[4]:cell.variants[phase<0?0:phase+1];
-        var reach=crest==0?new ReachScale():attacks.Measure(cell,hero&&heroSprite==sprite);
+        int variant=channel>=0&&cell.variants[channel+1]!=null?channel+1:phase<0?0:phase+1;
+        Segment seg=airborne&&cell.variants[4]!=null?cell.variants[4]:cell.variants[variant];
+        var reach=cell.route==Strike.None?new ReachScale():attacks.Measure(cell,hero&&heroSprite==sprite);
         Paint(seg,t,sprite.scale,sprite.VertexColor,reach);
         if(crest!=0&&(seenCrests&(1<<crest))==0){
             seenCrests|=1<<crest;
-            Logger.LogInfo("Attack rig active: "+(crest==1?"Hunter":"Wanderer")+" / "+clip.name+" / "+cell.route);
+            Logger.LogInfo("Attack rig active: "+Crests[crest]+" / "+clip.name+" / "+cell.route);
         }
         layer.gameObject.layer=mesh.gameObject.layer;
         if(layer.sharedMaterial!=mat)layer.sharedMaterial=mat;
@@ -199,7 +208,7 @@ public sealed class LapplandMotionLive : BaseUnityPlugin {
             return clip.loopStart+(tick-clip.loopStart)%(n-clip.loopStart);
         return tick;
     }
-    public bool Follow(tk2dSprite sprite,MeshRenderer mesh,tk2dSpriteAnimator animator,bool airborne=false,HeroController.ConfigGroup equipped=null){
+    public bool Follow(tk2dSprite sprite,MeshRenderer mesh,tk2dSpriteAnimator animator,bool airborne=false,HeroController.ConfigGroup equipped=null,bool rage=false){
         if(!animator||animator.CurrentClip==null)return Fallback();
         var clip=animator.CurrentClip;
         if(clip.frames==null||clip.frames.Length==0)return Fallback();
@@ -208,13 +217,13 @@ public sealed class LapplandMotionLive : BaseUnityPlugin {
         if(!(raw>=0f)||float.IsInfinity(raw))return Fallback();
         int i=animator.CurrentFrame;
         if(i==clip.frames.Length&&clip.wrapMode==tk2dSpriteAnimationClip.WrapMode.Once)
-            return Draw(sprite,mesh,clip,i-1,0,airborne,equipped);
+            return Draw(sprite,mesh,clip,i-1,0,airborne,equipped,rage);
         // The public clock divides and multiplies by FPS. If the round trip
         // crossed a boundary, trust the actual tk2d cell for the side of it.
         int tick=(int)raw;
         float t=raw-tick;
         if(ClockIndex(clip,tick)!=i)t=t>.5f?0f:1f;
-        return Draw(sprite,mesh,clip,i,t,airborne,equipped);
+        return Draw(sprite,mesh,clip,i,t,airborne,equipped,rage);
     }
     void LateUpdate(){
         if(failed)return;
@@ -234,7 +243,7 @@ public sealed class LapplandMotionLive : BaseUnityPlugin {
             }
             var c=h.cState;
             bool inAir=!c.onGround&&!c.wallSliding&&!c.wallClinging&&!c.wallScrambling;
-            if(Follow(heroSprite,heroMesh,h.AnimCtrl.animator,inAir,h.CurrentConfigGroup)&&!announced){
+            if(Follow(heroSprite,heroMesh,h.AnimCtrl.animator,inAir,h.CurrentConfigGroup,h.WarriorState.IsInRageMode)&&!announced){
                 announced=true;Logger.LogInfo("Live rig active on "+heroSprite.CurrentSprite.name);
             }
         }catch(Exception error){Fail(error);}

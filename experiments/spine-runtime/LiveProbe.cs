@@ -8,7 +8,7 @@ using BepInEx;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 
-[BepInPlugin("local.lappland.qa.live","Lappland Live Test","0.6.1")]
+[BepInPlugin("local.lappland.qa.live","Lappland Live Test","0.6.2")]
 [BepInDependency("local.lappland.motionlive")]
 [BepInDependency("local.lappland.air")]
 public sealed partial class LapplandQA600 : BaseUnityPlugin {
@@ -37,7 +37,11 @@ public sealed partial class LapplandQA600 : BaseUnityPlugin {
         sprite.FlipX=flip;
         mr=rig.GetComponent<MeshRenderer>();
     }
+    int captures;
     Color32[] Read(){
+        // Millions of pixels per triple read. Release the temporary test
+        // arrays periodically in batch mode, where the menu can defer GC.
+        if(++captures%240==0)GC.Collect();
         RenderTexture previous=RenderTexture.active;
         cam.Render();
         RenderTexture.active=rt;
@@ -245,6 +249,8 @@ public sealed partial class LapplandQA600 : BaseUnityPlugin {
         VerifyClock(lib,lines);
         var attacks=VerifyAttacks(lib);
         while(attacks.MoveNext())yield return attacks.Current;
+        var crests=VerifyCrests(lib);
+        while(crests.MoveNext())yield return crests.Current;
         live.Draw(sprite,mr,null,-1,0);
         cam.targetTexture=null;Destroy(cam.gameObject);Destroy(rig);Destroy(tex);RenderTexture.ReleaseTemporary(rt);
         Note("TEST Finished");

@@ -61,7 +61,7 @@ const {createCanvas}=from('@napi-rs/canvas');
 const {createHash}=require('node:crypto');
 const {nextIndex}=require('./sample.cjs');
 const hash=data=>createHash('sha256').update(data).digest('hex');
-const dest=path.resolve(process.env.LAPPLAND_LIVE_OUTPUT||path.join(root,'tmp/spine601'),'payload');
+const dest=path.resolve(process.env.LAPPLAND_LIVE_OUTPUT||path.join(root,'tmp/spine602'),'payload');
 const wrap=a=>Math.atan2(Math.sin(a),Math.cos(a));
 const rotate=(x,y,a)=>[x*Math.cos(a)-y*Math.sin(a),x*Math.sin(a)+y*Math.cos(a)];
 function local(b,x,y){return rotate(x-b.x,y-b.y,-b.angle)}
@@ -101,15 +101,35 @@ function tile(p){
  const t={w:Math.ceil(w*scale),h:Math.ceil(h*scale),source:p.texture};
  tiles.set(key,t);return t;
 }
-function makeAtlas(tex){
+function makeAtlas(tex,stable){
  const W=2048; let x=0,y=0,rh=0;
  const front={w:tex.w,h:tex.h,source:tex};
- for(const item of [front,...Array.from(tiles.values()).sort((a,b)=>b.h-a.h)]){
+ // Adding a crest should not repack the glider and aerial accents.
+ // Keep the previous material coordinates, even for bilinear rounding.
+ const items=Array.from(tiles.values()),byHeight=(a,b)=>b.h-a.h;
+ const packed=[front,...items.slice(0,stable).sort(byHeight)];
+ for(const item of packed){
   const {w,h}=item;
   if(x+w+4>W){y+=rh;x=0;rh=0}
   item.x=x+2;item.y=y+2;x+=w+4;rh=Math.max(rh,h+4);
  }
+ // Put additional accents in free rectangles between the old shelves.
+ // Preserve the same two-pixel border on every side.
  const H=2**Math.ceil(Math.log2(y+rh));assert(H<=4096);
+ for(const t of items.slice(stable).sort(byHeight)){
+  const xs=[2,...packed.map(p=>p.x+p.w+4)].sort((a,b)=>a-b);
+  const ys=[2,...packed.map(p=>p.y+p.h+4)].sort((a,b)=>a-b);
+  find:for(const v of new Set(ys)){
+   if(v+t.h+2>H)break;
+   for(const u of new Set(xs)){
+    if(u+t.w+2>W)break;
+    if(packed.every(p=>u>=p.x+p.w+4||v>=p.y+p.h+4||u+t.w+4<=p.x||v+t.h+4<=p.y)){
+     t.x=u;t.y=v;packed.push(t);break find;
+    }
+   }
+  }
+  assert(t.x&&t.y,'No room for crest accessory '+t.w+'x'+t.h);
+ }
  const cv=createCanvas(W,H),g=cv.getContext('2d');
  for(const t of [front,...tiles.values()]){
   const {source:s}=t,tmp=createCanvas(s.w,s.h),ctx=tmp.getContext('2d');
@@ -126,11 +146,14 @@ function frame(a){
   const [x,y]=reg.apply(b.x,b.y);
   return {x,y,angle:b.angle+reg.angle,parent:b.parent,name:b.name};
  });
- // Index 0 is the unrotated scene pivot for accessory geometry.
- bones.unshift({x:0,y:0,angle:0,parent:-2,name:'scene'});
+ // Revolving attacks interpolate the whole body about the core, never
+ // along a chord between two distant foot origins. All others retain
+ // their unrotated scene pivot, including movable accessories.
+ const scene={x:0,y:a.pair?1:0,angle:a.revolve||0,parent:-2,name:'scene'};
+ bones.unshift(scene);
  const poses=bones.map((b,i)=>{
   const parent=b.parent+1;assert(parent<i);
-  if(i===0)return [0,0,0];
+  if(i===0)return [scene.x,scene.y,scene.angle];
   const p=bones[parent];
   return [...local(p,b.x,b.y),wrap(b.angle-p.angle)];
  });
@@ -172,7 +195,7 @@ function frame(a){
   if(weighted)assert.equal(vi,j.vertices.length);
   parts.set(p.name,{p,texture,verts});
  }
- return {bones,poses,sign:reg.sign,parts,reach:a.reach};
+ return {bones,poses,sign:reg.sign,parts,reach:a.reach,pair:a.pair};
 }
 // Split hands and guards change triangle counts. Locate the same material
 // point in the next UV mesh instead of pairing unrelated vertex indices.
@@ -192,7 +215,7 @@ function projected(q,u,v){
  }
  return result;
 }
-const buf=Buffer.alloc(60*1024*1024);
+const buf=Buffer.alloc(96*1024*1024);
 let pos=0;
 function byte(v){assert(Number.isInteger(v)&&v>=0&&v<256);buf.writeUInt8(v,pos++)}
 function word(v){assert(Number.isInteger(v)&&v>=0&&v<65536);pos=buf.writeUInt16LE(v,pos)}
@@ -256,8 +279,8 @@ function segment(a,b,atlas,label){
 }
 // One set of material weights and two target offsets for the same blade.
 // The game decides the live collider scale. No vertex on the hilt is moved.
-function emitReach(a,b){
- const meta=a.reach;
+function emitReach(a,b,index){
+ const meta=index==null?a.reach:a.pair[index];
  let base=0,found;
  for(const [name,{p,verts}] of a.parts){
    if(name===meta.part){found=p;break}
@@ -269,9 +292,33 @@ function emitReach(a,b){
  assert(touched.length>0);
  word(touched.length);
  for(const [i,s]of touched){word(i);float(s)}
- for(const r of [a.reach,b.reach]){
-   r.axis.forEach(float);
+ for(const key of [a,b]){
+   const r=index==null?key.reach:key.pair[index];
+   if(index==null)r.axis.forEach(float);
+   else{
+     // Express the two extension axes in the revolving frame.
+     rotate(r.axis[0],r.axis[1],-key.poses[0][2]).forEach(float);
+     rotate(r.axis[2],r.axis[3],-key.poses[0][2]).forEach(float);
+   }
    float(r.weight);
+ }
+}
+
+function emitSpin(pose,target){
+ assert(pose.sign===target.sign);
+ emitReach(pose,target,0);emitReach(pose,target,1);
+ let i=0;
+ const core=[],body=[];
+ for(const [name,{texture,verts}]of pose.parts){
+   const n=verts.length;
+   if(/^F_(Head|Hip|Waist|Chest|[LR]_(Leg|Calf|Foot))/.test(name))core.push([i,i+n]);
+   if(!texture)body.push([i,i+n]);
+   i+=n;
+ }
+ for(const ranges of [core,body]){
+   assert(ranges.length>5);
+   word(ranges.length);
+   for(const [a,b]of ranges){word(a);word(b)}
  }
 }
 
@@ -300,15 +347,21 @@ async function main(){
  stats.attackClips=attacks.length;
  stats.attackFrames=attacks.reduce((n,c)=>n+c.slots.length,0);
  stats.attackAir=attacks.reduce((n,c)=>n+c.slots.filter(s=>s.keys.has(3)).length,0);
- const atlas=makeAtlas(set.front.tex);
+ const reach=require('./reach.cjs');
+ const stable=tiles.size;
+ const extra=require('./crests.cjs').makeCrests(set,v,frame,dest,reach.solve,reach.cutBlade);
+ stats.extraClips=extra.length;
+ stats.extraFrames=extra.reduce((n,c)=>n+c.slots.length,0);
+ stats.extraKeys=extra.flatMap(c=>c.slots).reduce((n,s)=>n+s.keys.size,0);
+ const atlas=makeAtlas(set.front.tex,stable);
  const first=tracks[0].slots[0].keys.get(-1);
  stats.bones=first.bones.length-1;stats.atlas=[atlas.W,atlas.H];
- int(0x3353524c);
+ int(0x3453524c);
  int(atlas.png.length);atlas.png.copy(buf,pos);pos+=atlas.png.length;
  word(first.bones.length);
  for(const b of first.bones){word(b.parent+2);str(b.name)}
- word(tracks.length+attacks.length);
- for(const {c,slots,id:crest,route,profile,charge} of [...tracks,...attacks]){
+ word(tracks.length+attacks.length+extra.length);
+ for(const {c,slots,id:crest,route,profile,charge} of [...tracks,...attacks,...extra]){
   byte(crest||0);
   if(crest){byte(route);profile.scale.forEach(float);profile.pos.forEach(float);charge.forEach(float);byte(profile.long===true?1:0)}
   str(c.name);word(slots.length);
@@ -318,10 +371,11 @@ async function main(){
    const next=slots[nextIndex(c,i)];
    for(const [phase,pose] of cell.keys){
     byte(phase+1);
-    const id=phase===3?3:(phase>=0&&phase<2?phase+1:-1);
+    const id=phase===3||c.name==='BindCharge Ground Land'?phase:(phase>=0&&phase<2?phase+1:-1);
     const target=next.keys.get(id)||next.keys.get(-1);
     segment(pose,target,atlas,c.name+' '+i);
-    if(crest)emitReach(pose,pose.sign===target.sign?target:pose);
+    if(route===11||route===12)emitSpin(pose,target);
+    else if(route)emitReach(pose,pose.sign===target.sign?target:pose);
    }
   }
  }
@@ -329,7 +383,10 @@ async function main(){
  stats.bytes=pos;stats.sha256=hash(payload);
  fs.mkdirSync(dest,{recursive:true});
  fs.writeFileSync(path.join(dest,'LapplandDefault.lsr'),payload);
- fs.writeFileSync(path.join(dest,'../export.json'),JSON.stringify({...stats,attacks:attacks.map(({id,c,route,slots})=>[id,c.name,route,slots.length,c.fps]),motions:tracks.map(({c,slots})=>[c.name,slots.length,c.fps])},null,2));
+ fs.writeFileSync(path.join(dest,'../export.json'),JSON.stringify({...stats,
+   extra:extra.map(({id,c,route,slots})=>[id,c.name,route,slots.length,c.fps,c.library||'Knight',
+     slots.map(s=>[...s.keys.keys()])]),
+   attacks:attacks.map(({id,c,route,slots})=>[id,c.name,route,slots.length,c.fps]),motions:tracks.map(({c,slots})=>[c.name,slots.length,c.fps])},null,2));
  console.log(stats);
 }
 main().catch(e=>{console.error(e);process.exitCode=1});
