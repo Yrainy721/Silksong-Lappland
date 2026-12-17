@@ -2,6 +2,8 @@
   "name": "silksong-motion-lab",
   "version": "0.1.0",
   "private": true,
+  "homepage": "https://github.com/Yrainy721/Silksong-Lappland#readme",
+  "bugs": "https://github.com/Yrainy721/Silksong-Lappland/issues",
   "description": "Silksong Lappland motion tools (local inputs required)",
   "scripts": {
     "test:reaper": "node --test tests/lap-v511.test.cjs",
