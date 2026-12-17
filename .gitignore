@@ -1,11 +1,14 @@
+# Local game data and generated packs
 /output/
 /inputs/
 /data/
 /tmp/
+# Development environments
 /node_modules/
 .venv/
 __pycache__/
 *.pyc
+# Compiled plugins, archives and local settings
 *.dll
 *.log
 *.zip
