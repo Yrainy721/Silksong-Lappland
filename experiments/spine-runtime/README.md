@@ -1,4 +1,4 @@
-# Spine Runtime 实验 · v0.6.2 原皮野兽与萨满
+# Spine Runtime 实验 · v0.6.3 原皮建筑师、女巫与 Seafarer
 
 `LapplandMotionLive.dll` 是适配现有 Stitchwork 贴图包的 BepInEx 实验插件。启用拉普兰德默认服装后，游戏内按 **F8** 在实时骨架和已安装的贴图之间切换。开关仅对本次运行有效。只启用典雅厄兆、同时启用两套服装或未启用拉普兰德时，插件不接管显示。
 
@@ -8,7 +8,7 @@
 - 跳跃、二段跳、空中疾跑、滑翔、蹬墙、攀爬、翻越和滑坡。
 - 上升气流、超级跳跃和钩爪。钩爪有 7 个额外空中姿势，空中疾跑衔接有 15 个额外姿势。
 
-移动覆盖 Knight 库的 140 个片段和 821 个基础帧位，完整名单见 [export.cjs](export.cjs)。猎人、漫游者另有 20 个攻击相关片段，共 120 个基础帧位和 56 个空中变体。v0.6.2 新增 51 条动作轨道，共 322 个基础帧位、73 个空中变体和 9 个持续施法落地变体。收割者及其余未适配纹章的攻击、剧情、受击和未知片段仍走原贴图。保留 LapplandAir、LapplandLace、LapplandTitle 和 Stitchwork。停用时退出游戏并将单独的 LapplandMotionLive 文件夹移出 BepInEx/plugins。
+移动覆盖 Knight 库的 140 个片段和 821 个基础帧位，完整名单见 [export.cjs](export.cjs)。猎人、漫游者另有 20 个攻击相关片段，共 120 个基础帧位和 56 个空中变体。v0.6.2 新增 51 条动作轨道，共 322 个基础帧位、73 个空中变体和 9 个持续施法落地变体。v0.6.3 新增 72 条轨道，共 369 个基础帧位和 129 个空中变体。七个纹章现已接入实时攻击层。收割者仍沿用已有的攻击贴图，剧情、受击和无法识别的片段也交回原有渲染。保留 LapplandAir、LapplandLace、LapplandTitle 和 Stitchwork。停用时退出游戏并将单独的 LapplandMotionLive 文件夹移出 BepInEx/plugins。
 
 ## 运行方式
 
@@ -26,8 +26,19 @@
 | 漫游者 | 两段普攻、上刺、交替下劈、墙上攻击、两种冲刺攻击、反冲刺击、两种蓄力片段 |
 | 野兽 | 31 条轨道，含两段普攻、上劈、墙上攻击、冲刺剑技、蓄力、空中旋转、研磨、弹起、嘲讽和狂怒施放。另有 5 条狂怒攻击覆盖 |
 | 萨满 | 15 条轨道，含普攻、上劈、下劈与回收、墙上攻击、冲刺、蓄力、空中和地面施法、落地及治疗释放 |
+| 建筑师 | 20 条轨道，含两段刺击及旧版变体、墙上攻击、上劈、冲刺与蓄力冲刺、下钻、研磨、收招和蓄力突刺 |
+| 女巫 | 21 条轨道，含两段横扫、上劈、墙上攻击、两段冲刺、下击与追击、蓄力循环、反击和三种缚丝起手 |
+| Seafarer（DLC） | 31 条轨道，含平刺、上刺、下刺、墙上攻击、冲刺跃击、钩住、扯回与取消、针技、空地缚丝和旋身释放 |
 
-[AttackSelector.cs](AttackSelector.cs) 按当前攻击组 Default、Wanderer、Warrior 或 Shaman 选择轨道。游戏先选择攻击物体，再翻转 altAttack，因此 SlashAlt 对应 NormalSlashObject，Slash 对应 AlternateSlashObject，漫游者两次下劈也要按此顺序处理。优先跟随活动攻击物体的实际缩放。判定未启用时沿用相应长针倍率，上攻交换两个局部轴。猎人的两段蓄力分别读取活动子碰撞体，保留原生刀光、事件和伤害。
+[AttackSelector.cs](AttackSelector.cs) 按当前攻击组 Default、Wanderer、Warrior、Shaman、Toolmaster、Witch 或 Seafarer 选择轨道。游戏先选择攻击物体，再翻转 altAttack，因此 SlashAlt 对应 NormalSlashObject，Slash 对应 AlternateSlashObject，漫游者两次下劈也要按此顺序处理。优先跟随活动攻击物体的实际缩放。判定未启用时沿用相应长针倍率，上攻交换两个局部轴。猎人的两段蓄力分别读取活动子碰撞体，保留原生刀光、事件和伤害。
+
+### v0.6.3 的攻击切换
+
+[weapons.cjs](weapons.cjs) 和 [weapon-spec.cjs](weapon-spec.cjs) 为三个纹章生成 68 条按纹章区分的动作轨道。另有 4 条轨道与主动作共用时钟，在同一帧内根据启用中的攻击判定切换。前 211 条轨道沿用 v0.6.2 的骨骼和网格数据。
+
+- 建筑师的普通和蓄力冲刺共用 `Dash Attack`。下钻与研磨分别兼容新旧判定。蓄力突刺只取前端伤害区，排除前方阻挡检测。
+- 女巫的两段冲刺分别读取子物体和父级变换，长针按该攻击的专属倍率处理。反击 `Revenge Slash` 有 7 个帧位，其中 5 个没有贴图名。只在纹章、片段、图集、帧位和实际编号都匹配时补绘这 5 帧，反击特效仍由游戏绘制。
+- Seafarer 的钩刺按出手方向衔接牵拉和收招。钩住后的特效与判定可以继续移动，剑尖只提示起始攻击范围。地面和空中缚丝使用同一副战斗骨架。
 
 ### v0.6.2 的衔接
 
@@ -48,7 +59,7 @@ node --test "$lab\sample.test.cjs"
 & "$lab\build-live.ps1" -GameRoot $game -DevelopmentRoot $env:SILKSONG_MOTION_ROOT -WithProbe
 ```
 
-默认产物位于完整工程的 `tmp/spine602/payload`。测试安装时只复制 `LapplandMotionLive.dll` 到游戏的 `BepInEx/plugins/LapplandMotionLive/`。请勿复制 checks、独立的 .lsr 或测试插件。已有的 [sample.cjs](sample.cjs) 继续作为七个空中片段的离线参考，覆盖两套皮肤的角度、握点、循环和重复帧。
+默认产物位于完整工程的 `tmp/spine603/payload`。测试安装时只复制 `LapplandMotionLive.dll` 到游戏的 `BepInEx/plugins/LapplandMotionLive/`。请勿复制 checks、独立的 .lsr 或测试插件。已有的 [sample.cjs](sample.cjs) 继续作为七个空中片段的离线参考，覆盖两套皮肤的角度、握点、循环和重复帧。
 
 ## 验证边界
 
@@ -58,4 +69,6 @@ node --test "$lab\sample.test.cjs"
 
 [CrestProbe.cs](CrestProbe.cs) 覆盖新轨道的双向渲染、狂怒开关、旋转中心、长针、飞刃独立移动和施法中断。使用 `node check-crests.cjs <输出目录> --table` 比较 808 组画面、550 个双向剑尖样本和 380 次旋转采样。探针测量的是独立测试对象上的几何与显示，没有模拟敌人或伤害。
 
-验证环境为游戏 1.1.33404、Stitchwork 0.9.2。隔离测试不会进入存档。需要玩家实战确认长针切换、移动中断攻击、连击命中时刻、转向及收招观感。收割者有旧贴图版人工实战记录。猎人和漫游者在 v0.6.1 获得玩家初测反馈，未发现明显距离问题。v0.6.2 的野兽和萨满待实战确认。
+[WeaponProbe.cs](WeaponProbe.cs) 和 [check-weapons.cjs](check-weapons.cjs) 复核新增的 498 个姿势。使用 `node check-weapons.cjs <输出目录> --table` 比较 996 组双向画面和其中 606 个剑尖样本，检查 28 组同帧判定切换、松开后复位、女巫无名帧与收割者回退。蓄力攻击在测试对象上额外模拟 1.07 倍伸展，用于确认读取活动子物体的逻辑。这个数字不代表游戏内的长针倍率。
+
+验证环境为游戏 1.1.33404、Stitchwork 0.9.2。隔离测试不会进入存档。需要玩家实战确认长针切换、移动中断攻击、连击命中时刻、转向及收招观感。收割者有旧贴图版人工实战记录。猎人和漫游者在 v0.6.1 获得玩家初测反馈，未发现明显距离问题。野兽、萨满和本版新增三个纹章的实战效果仍待玩家确认。

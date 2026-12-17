@@ -9,7 +9,7 @@ param(
 $ErrorActionPreference='Stop'
 $game=(Resolve-Path -LiteralPath $GameRoot).Path
 $dev=(Resolve-Path -LiteralPath $DevelopmentRoot).Path
-if(!$OutputRoot){$OutputRoot=Join-Path $dev 'tmp\spine602'}
+if(!$OutputRoot){$OutputRoot=Join-Path $dev 'tmp\spine603'}
 $dest=[IO.Path]::GetFullPath($OutputRoot)
 if($dest -eq $game -or $dest.StartsWith($game+'\',[StringComparison]::OrdinalIgnoreCase)){
     throw 'Build outside the game directory'
@@ -60,7 +60,7 @@ if($WithProbe){
     & node "$PSScriptRoot\fixture.cjs" $dest
     if($LASTEXITCODE){throw 'Test vectors failed'}
     $air=Join-Path $game 'BepInEx\plugins\LapplandAir\LapplandAir.dll'
-    & $compiler $flags $refs "/out:$checks\LapplandLiveProbe.dll" "/reference:$live" "/reference:$air" "$PSScriptRoot\LiveProbe.cs" "$PSScriptRoot\AttackProbe.cs" "$PSScriptRoot\CrestProbe.cs"
+    & $compiler $flags $refs "/out:$checks\LapplandLiveProbe.dll" "/reference:$live" "/reference:$air" "$PSScriptRoot\LiveProbe.cs" "$PSScriptRoot\AttackProbe.cs" "$PSScriptRoot\CrestProbe.cs" "$PSScriptRoot\WeaponProbe.cs"
     if($LASTEXITCODE){throw 'Test probe build failed'}
     Get-FileHash -LiteralPath "$checks\LapplandLiveProbe.dll"
 }

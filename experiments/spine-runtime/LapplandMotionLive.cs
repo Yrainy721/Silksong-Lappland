@@ -7,7 +7,7 @@ using UnityEngine;
 using UnityEngine.InputSystem;
 using Lappland.Live;
 
-[BepInPlugin("local.lappland.motionlive","Lappland Motion Live","0.6.2")]
+[BepInPlugin("local.lappland.motionlive","Lappland Motion Live","0.6.3")]
 [BepInDependency("Stitchwork")]
 [DefaultExecutionOrder(31580)]
 public sealed class LapplandMotionLive : BaseUnityPlugin {
@@ -27,7 +27,7 @@ public sealed class LapplandMotionLive : BaseUnityPlugin {
     MeshRenderer heroMesh;
     Slot last;
     int phase=-2,channel=-1;
-    static readonly string[] Crests={"","Hunter","Wanderer","Beast","Shaman","Beast (rage)"};
+    static readonly string[] Crests={"","Hunter","Wanderer","Beast","Shaman","Beast (rage)","Architect","Witch","Seafarer"};
     Segment uploaded;
     Vector3 lastScale;
     Color32 lastTint;
@@ -48,7 +48,7 @@ public sealed class LapplandMotionLive : BaseUnityPlugin {
             var t=Type.GetType("Stitchwork.Packs.PackManager, Stitchwork",true);
             paths=(Func<IReadOnlyList<string>>)Delegate.CreateDelegate(typeof(Func<IReadOnlyList<string>>),
                 t.GetProperty("ActivePackPaths",BindingFlags.Public|BindingFlags.Static).GetGetMethod());
-            Logger.LogInfo("Default outfit movement, Hunter, Wanderer, Beast and Shaman ready. F8 toggles the live layer.");
+            Logger.LogInfo("Default outfit, seven live crests ready. F8 toggles the live layer.");
         }catch(Exception e){Fail(e);}
     }
     void Select(){
@@ -70,7 +70,7 @@ public sealed class LapplandMotionLive : BaseUnityPlugin {
         if(eligible&&bank==null){
             bank=new SkeletonBank();
             bank.Read();
-            Logger.LogInfo("Motion bank ready: "+bank.clips.Count+" movement + "+bank.hunter.Count+" Hunter + "+bank.wanderer.Count+" Wanderer + "+bank.ExtraCount+" Beast/Shaman / "+bank.frameCount+" frames / "+(bank.bones.Length-1)+" bones");
+            Logger.LogInfo("Motion bank ready: "+bank.clips.Count+" movement + "+bank.hunter.Count+" Hunter + "+bank.wanderer.Count+" Wanderer + "+bank.ExtraCount+" Beast/Shaman + "+bank.WeaponCount+" Architect/Witch/Seafarer / "+bank.frameCount+" frames / "+(bank.bones.Length-1)+" bones");
         }
     }
     void Hide(){
@@ -156,13 +156,19 @@ public sealed class LapplandMotionLive : BaseUnityPlugin {
         int crest=0;
         if(!bank.clips.TryGetValue(clip.name,out track)){
             crest=attacks.Identify(equipped,rage);
-            if(crest==0||!bank.Find(crest,clip.name,out track))return Fallback();
+            if(crest==0||!bank.Find(attacks.TrackGroup(clip.name),clip.name,out track))return Fallback();
         }
         if(track.Length!=clip.frames.Length)return Fallback();
         var f=clip.frames[i];var def=sprite.CurrentSprite;
         var cell=track[i];
-        if(f==null||def==null||sprite.spriteId!=f.spriteId||sprite.Collection!=f.spriteCollection||
-           !String.Equals(def.name,cell.name,StringComparison.OrdinalIgnoreCase))return Fallback();
+        if(f==null||def==null||sprite.spriteId!=f.spriteId||sprite.Collection!=f.spriteCollection)return Fallback();
+        if(cell.anonymous>=0){
+            // Five blank definitions in the seven-slot Witch retaliation.
+            // Never intercept an unrelated unnamed sprite, even by ID.
+            if(crest!=7||clip.name!="Revenge Slash"||f.spriteId!=cell.anonymous||
+               !String.IsNullOrEmpty(def.name)||sprite.Collection.spriteCollectionName!="Hornet CrestWeapon Whip Cln")
+                return Fallback();
+        }else if(!String.Equals(def.name,cell.name,StringComparison.OrdinalIgnoreCase))return Fallback();
         var mat=mesh.sharedMaterial;
         if(!mat||!mat.HasProperty(main))return Fallback();
         if(shown&&hidden!=mesh)Hide();

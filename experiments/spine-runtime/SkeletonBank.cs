@@ -99,7 +99,8 @@ namespace Lappland.Live {
     internal sealed class Slot {
         public string name;
         public Strike route;
-        public Vector2 scale,position;
+        public Vector2 scale,position,needleOverride;
+        public int anonymous=-1;
         public float chargeA,chargeB;
         public bool longNeedle;
         public Segment[] variants=new Segment[5]; // ordinary, three sprint exits or channel phases, air
@@ -111,7 +112,17 @@ namespace Lappland.Live {
         readonly Dictionary<string,Slot[]> beast=new Dictionary<string,Slot[]>(StringComparer.Ordinal);
         readonly Dictionary<string,Slot[]> shaman=new Dictionary<string,Slot[]>(StringComparer.Ordinal);
         readonly Dictionary<string,Slot[]> rage=new Dictionary<string,Slot[]>(StringComparer.Ordinal);
+        readonly Dictionary<string,Slot[]>[] weapons=NewWeapons();
+        static Dictionary<string,Slot[]>[] NewWeapons(){
+            var result=new Dictionary<string,Slot[]>[6];
+            for(int i=0;i<result.Length;i++)result[i]=new Dictionary<string,Slot[]>(StringComparer.Ordinal);
+            return result;
+        }
+        public int WeaponCount {
+            get {int n=0;foreach(var library in weapons)n+=library.Count;return n;}
+        }
         Dictionary<string,Slot[]> Library(int crest){
+            if(crest>=6&&crest<6+weapons.Length)return weapons[crest-6];
             switch(crest){
                 case 0:return clips;
                 case 1:return hunter;
@@ -143,7 +154,7 @@ namespace Lappland.Live {
             int capacity=0;
             using(var stream=typeof(SkeletonBank).Assembly.GetManifestResourceStream("LapplandDefault.lsr"))
             using(var r=new BinaryReader(stream)){
-                if(r.ReadUInt32()!=0x3453524c)throw new InvalidDataException("File format");
+                if(r.ReadUInt32()!=0x3553524c)throw new InvalidDataException("File format");
                 int length=r.ReadInt32();
                 if(length<8||length>16000000)throw new InvalidDataException("Texture");
                 png=r.ReadBytes(length);
@@ -158,7 +169,7 @@ namespace Lappland.Live {
                 int num=r.ReadUInt16();
                 for(int j=0;j<num;j++){
                     byte crest=r.ReadByte();
-                    if(crest>5)throw new InvalidDataException("Crest");
+                    if(crest>11)throw new InvalidDataException("Crest");
                     Strike route=Strike.None;
                     var scale=Vector2.one;
                     var position=Vector2.zero;
@@ -166,18 +177,24 @@ namespace Lappland.Live {
                     bool longNeedle=false;
                     if(crest!=0){
                         route=(Strike)r.ReadByte();
-                        if((crest<3&&route==Strike.None)||route>Strike.SpinRage)throw new InvalidDataException("Attack ID");
+                        if((crest<3&&route==Strike.None)||route>Strike.Revenge)throw new InvalidDataException("Attack ID");
                         scale=new Vector2(r.ReadSingle(),r.ReadSingle());
                         position=new Vector2(r.ReadSingle(),r.ReadSingle());
                         chargeA=r.ReadSingle();chargeB=r.ReadSingle();longNeedle=r.ReadByte()!=0;
                     }
+                    Vector2 factors=crest>=6?new Vector2(r.ReadSingle(),r.ReadSingle()):Vector2.zero;
                     string name=Text(r);
                     Slot[] track=new Slot[r.ReadUInt16()];
                     Library(crest).Add(name,track);
                     frameCount+=track.Length;
                     for(int f=0;f<track.Length;f++){
                         Slot cell=new Slot{name=Text(r),route=route,scale=scale,position=position,
-                            chargeA=chargeA,chargeB=chargeB,longNeedle=longNeedle};
+                            chargeA=chargeA,chargeB=chargeB,longNeedle=longNeedle,needleOverride=factors};
+                        if(cell.name.StartsWith("@",StringComparison.Ordinal)){
+                            if(crest!=7||name!="Revenge Slash"||track.Length!=7||
+                                !int.TryParse(cell.name.Substring(1),out cell.anonymous)||cell.anonymous<0)
+                                throw new InvalidDataException("Unexpected anonymous frame");
+                        }
                         track[f]=cell;
                         int count=r.ReadByte();
                         for(int k=0;k<count;k++){

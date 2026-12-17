@@ -54,3 +54,32 @@ for(const [id,name,route,count,fps,lib,slots] of build.extra){
 assert.equal(newRows.length,build.extraKeys);
 fs.writeFileSync(path.join(dir,'crests.tsv'),newRows.join('\n')+'\n');
 console.log('Prepared '+newRows.length+' Beast/Shaman poses, '+trace.length+' strikes, '+spins.length+' spinning blades');
+
+// Alternate colliders can share a body clip. The group index here is a
+// test expectation. Runtime dispatch only sees the equipped config and
+// which of its damage objects are enabled.
+const {groups:roots,modes,support}=require('./weapon-spec.cjs');
+const solves=read('weapons.json'),materials=[];
+for(const [id,name,route,count,fps,lib,slots,ref,ratio] of build.weapons){
+ const p=route?shapes[roots[id]][ref]:null;
+ assert(slots.length===count&&fps>0&&(!route||p),name);
+ const kind=route===9?'charge':Array.isArray(p?.long)?'override':p?.long?'needle':'none';
+ const charge=route===9?[support(p)[0],p.parts.length>1?support(p,0,1,1)[0]:0]:[0,0];
+ if(kind==='override')assert(ratio.every((v,j)=>Math.abs(v*p.scale[j]-p.long[j])<.00001));
+ for(const [i,phases]of slots.entries())for(const phase of phases){
+   const q=phase===3?'air':'main',tag=[modes[id],name,i,q].join('/');
+   const r=solves.find(t=>t.tag===tag);
+   assert.equal(!!r,!!route,tag);
+   if(r){
+     assert(r.drift<.05&&r.palmDiff<.02&&r.swing<1&&r.visible>.98&&r.cross<.015,tag+' grip');
+     if(r.spare)assert(Math.hypot(r.center[0]-r.spare[0],r.center[1]-r.spare[1])>=20,tag+' spacing');
+   }
+   materials.push([id,name,i,q,route,p?.name||'-',ref||'-',lib,
+    ...p?.pos||[0,0],...p?.scale||[1,1],kind,...ratio,r?1:0,
+    ...r?.goal||[0,0],...r?.axis||[0,0,0,0],r?.weight||0,...charge,
+    ...p?.parent?.pos||[0,0],...p?.parent?.scale||[1,1]].join('\t'));
+ }
+}
+assert.equal(materials.length,build.weaponKeys);
+fs.writeFileSync(path.join(dir,'weapons.tsv'),materials.join('\n')+'\n');
+console.log('Prepared '+materials.length+' Architect, Witch and Seafarer poses with '+solves.length+' blade targets');

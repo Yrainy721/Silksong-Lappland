@@ -7,7 +7,8 @@ namespace Lappland.Live {
     // The normal attack and its body use opposite altAttack values. These IDs
     // name the hitbox chosen before that flag changes, not the sprite clip.
     internal enum Strike : byte {
-        None, Normal, Alternate, Up, Down, AlternateDown, Wall, Dash, DashAlt, Charge, Recoil, Spin, SpinRage
+        None, Normal, Alternate, Up, Down, AlternateDown, Wall, Dash, DashAlt, Charge, Recoil, Spin, SpinRage,
+        DownNew, DrillCharged, DashCharged, Revenge
     }
 
     internal struct ReachScale {
@@ -62,18 +63,26 @@ namespace Lappland.Live {
         int crest;
         Strike route;
         GameObject attack;
-        PolygonCollider2D poly,second;
+        PolygonCollider2D poly,second,originalDown,newDown,normalDash,strongDash;
         readonly List<Vector2> points=new List<Vector2>(32);
 
         public void Clear(){
             group=null;root=null;attack=null;poly=null;second=null;route=Strike.None;crest=0;
+            originalDown=null;newDown=null;normalDash=null;strongDash=null;
         }
         public int Identify(HeroController.ConfigGroup next,bool rage){
             if(next==null||!next.ActiveRoot){Clear();return 0;}
             if(!ReferenceEquals(next,group)||root!=next.ActiveRoot){
                 Clear();group=next;root=next.ActiveRoot;
                 string name=root.name;
-                crest=name=="Default"?1:name=="Wanderer"?2:name=="Warrior"?3:name=="Shaman"?4:0;
+                crest=name=="Default"?1:name=="Wanderer"?2:name=="Warrior"?3:name=="Shaman"?4:
+                    name=="Toolmaster"?6:name=="Witch"?7:name=="Seafarer"?8:0;
+                if(crest==6||crest==7){
+                    originalDown=Shape(group.DownSlashObject);newDown=Shape(Child("DownSlash New"));
+                    if(crest==6){
+                        normalDash=Shape(group.DashStab);strongDash=Shape(Child("Dash Stab Charged"));
+                    }
+                }
             }
             if(crest==3||crest==5){
                 int mode=rage?5:3;
@@ -85,21 +94,47 @@ namespace Lappland.Live {
             var t=root.transform.Find(name);
             return t?t.gameObject:null;
         }
+        static PolygonCollider2D Shape(GameObject obj){
+            return obj?obj.GetComponent<PolygonCollider2D>():null;
+        }
+        // The same animation can drive the normal or powered dash.
+        // Some states still use a different polygon for a down strike.
+        // Read the active object on every sample, even under hitstop.
+        public int TrackGroup(string clip){
+            if(crest==6&&clip=="Dash Attack"&&strongDash&&
+                (Active(strongDash)||(!Active(normalDash)&&strongDash.gameObject.activeInHierarchy&&
+                (!normalDash||!normalDash.gameObject.activeInHierarchy))))return 9;
+            if((crest==6||crest==7)&&(clip=="DownSpike"||(crest==6&&clip=="Drill Grind"))&&
+               Active(originalDown)&&!Active(newDown))return crest==6?10:11;
+            return crest;
+        }
+        GameObject DashChild(string name){
+            if(!group.DashStab)return null;
+            var t=group.DashStab.transform.Find(name);
+            return t?t.gameObject:null;
+        }
         void Bind(Strike kind){
             route=kind;attack=null;poly=null;second=null;
             switch(kind){
                 case Strike.Normal: attack=crest==5?Child("Slash Rage"):group.NormalSlashObject;break;
                 case Strike.Alternate: attack=crest==5?Child("AltSlash Rage"):group.AlternateSlashObject;break;
                 case Strike.Up: attack=crest==5?Child("UpSlash Rage"):group.UpSlashObject;break;
-                case Strike.Down: attack=group.DownSlashObject;break;
+                case Strike.Down: attack=crest==8?Child("Downstab"):group.DownSlashObject;break;
+                case Strike.DownNew: attack=Child("DownSlash New");break;
+                case Strike.DrillCharged: attack=Child("DownSlash New Charged");break;
+                case Strike.DashCharged: attack=Child("Dash Stab Charged");break;
+                case Strike.Revenge: attack=Child("RevengeSlash");break;
                 case Strike.AlternateDown: attack=group.AltDownSlashObject;break;
                 case Strike.Wall: attack=crest==5?Child("WallSlash Rage"):group.WallSlashObject;break;
                 case Strike.Dash:
-                    attack=crest<3?group.DashStab:Child(crest==5?"DashSlash Rage":"DashSlash");
+                    if(crest==7)attack=DashChild("Dash Stab 1");
+                    else if(crest==8)attack=Child("Dash Stab");
+                    else if(crest>=3&&crest<=5)attack=Child(crest==5?"DashSlash Rage":"DashSlash");
+                    else attack=group.DashStab;
                     break;
                 case Strike.Spin: attack=Child("SpinSlash");break;
                 case Strike.SpinRage: attack=Child("SpinSlashRage");break;
-                case Strike.DashAlt: attack=group.DashStabAlt;break;
+                case Strike.DashAlt: attack=crest==7?DashChild("Dash Stab 2"):group.DashStabAlt;break;
                 case Strike.Charge: attack=group.ChargeSlash;break;
                 case Strike.Recoil:
                     var t=root.transform.Find("RecoilStab");
@@ -115,16 +150,24 @@ namespace Lappland.Live {
             }else if(kind==Strike.Charge&&crest==4){
                 var damager=attack.transform.Find("damager");
                 if(damager)poly=damager.GetComponent<PolygonCollider2D>();
+            }else if(kind==Strike.Charge&&crest>=6){
+                string path=crest==6?"damager/damager front":crest==7?"damager 01":"slash 01";
+                var first=attack.transform.Find(path);
+                if(first)poly=first.GetComponent<PolygonCollider2D>();
+                if(crest==7){
+                    var other=attack.transform.Find("damager 02");
+                    if(other)second=other.GetComponent<PolygonCollider2D>();
+                }
             }else poly=attack.GetComponent<PolygonCollider2D>();
         }
         static bool Active(PolygonCollider2D shape){
             return shape&&shape.enabled&&shape.gameObject.activeInHierarchy;
         }
         static bool Valid(Vector2 v){return v.x>.5f&&v.x<1.9f&&v.y>.5f&&v.y<1.9f;}
-        // Hunter's charged attack has separate animated children. Read only
+        // Charged attacks can have separate animated children. Read only
         // the currently enabled damage polygon, never the clash trigger.
         float ChargeRatio(PolygonCollider2D shape,float original){
-            if(!Active(shape)||shape.pathCount==0)return 0f;
+            if(original<=0||!Active(shape)||shape.pathCount==0)return 0f;
             var local=root.transform.worldToLocalMatrix*shape.transform.localToWorldMatrix;
             Vector2 offset=shape.offset;
             points.Clear();shape.GetPath(0,points);
@@ -137,7 +180,7 @@ namespace Lappland.Live {
             ReachScale adjustment=new ReachScale();
             if(!attack)return adjustment;
             bool spin=route==Strike.Spin||route==Strike.SpinRage;
-            if(route==Strike.Charge&&crest==1){
+            if(route==Strike.Charge&&(crest==1||crest>=6)){
                 float ratio=Mathf.Max(ChargeRatio(poly,cell.chargeA),ChargeRatio(second,cell.chargeB));
                 if(ratio>.55f&&ratio<1.55f)adjustment.axes.x=ratio-1f;
                 return adjustment;
@@ -150,15 +193,22 @@ namespace Lappland.Live {
                 // Keep the sword at release, including the first sub-unit.
                 if(crest!=4&&!spin){
                     Vector2 delta=cell.position-(Vector2)attack.transform.localPosition;
+                    if(crest==7&&(route==Strike.Dash||route==Strike.DashAlt)){
+                        Vector3 parent=attack.transform.parent.localScale;
+                        delta=new Vector2(delta.x*parent.x,delta.y*parent.y);
+                    }
                     if(delta.sqrMagnitude<1.0f)adjustment.shift=delta*64f;
                 }
-            }else if(gameplay&&(cell.longNeedle||spin)){
+            }else if(gameplay&&(cell.longNeedle||spin||cell.needleOverride.x>0f)){
                 // Anticipation and recovery can outlive the enabled collider.
                 // Follow the same fallback as NailAttackBase.OnSlashStarting.
                 var tool=GlobalSettings.Gameplay.LongNeedleTool;
                 if(tool&&tool.IsEquipped){
                     Vector2 k=spin?new Vector2(1.1f,1.1f):GlobalSettings.Gameplay.LongNeedleMultiplier;
-                    if(route==Strike.Up)k=new Vector2(k.y,k.x);
+                    // Witch overrides are absolute scales in the attack's
+                    // local axes. The bank stores the signed ratio.
+                    if(cell.needleOverride.x>0f)k=cell.needleOverride;
+                    else if(route==Strike.Up)k=new Vector2(k.y,k.x);
                     if(Valid(k))adjustment.axes=k-Vector2.one;
                 }
             }

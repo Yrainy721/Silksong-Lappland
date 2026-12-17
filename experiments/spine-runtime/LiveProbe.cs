@@ -8,7 +8,7 @@ using BepInEx;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 
-[BepInPlugin("local.lappland.qa.live","Lappland Live Test","0.6.2")]
+[BepInPlugin("local.lappland.qa.live","Lappland Live Test","0.6.3")]
 [BepInDependency("local.lappland.motionlive")]
 [BepInDependency("local.lappland.air")]
 public sealed partial class LapplandQA600 : BaseUnityPlugin {
@@ -37,17 +37,20 @@ public sealed partial class LapplandQA600 : BaseUnityPlugin {
         sprite.FlipX=flip;
         mr=rig.GetComponent<MeshRenderer>();
     }
+    // No comparison holds more than four simultaneous frames. Reuse
+    // buffers even when the game suppresses GC during startup.
+    readonly Color32[][] buffers=new Color32[8][];
     int captures;
     Color32[] Read(){
-        // Millions of pixels per triple read. Release the temporary test
-        // arrays periodically in batch mode, where the menu can defer GC.
-        if(++captures%240==0)GC.Collect();
         RenderTexture previous=RenderTexture.active;
         cam.Render();
         RenderTexture.active=rt;
         tex.ReadPixels(new Rect(0,0,W,H),0,0,false);
         RenderTexture.active=previous;
-        return tex.GetPixels32();
+        int slot=captures++%buffers.Length;
+        if(buffers[slot]==null||buffers[slot].Length!=W*H)buffers[slot]=new Color32[W*H];
+        tex.GetRawTextureData<Color32>().CopyTo(buffers[slot]);
+        return buffers[slot];
     }
     void Snapshot(string name){
         File.WriteAllBytes(Path.Combine(results,name+".png"),ImageConversion.EncodeToPNG(tex));
@@ -251,6 +254,8 @@ public sealed partial class LapplandQA600 : BaseUnityPlugin {
         while(attacks.MoveNext())yield return attacks.Current;
         var crests=VerifyCrests(lib);
         while(crests.MoveNext())yield return crests.Current;
+        var weapons=VerifyWeapons(lib);
+        while(weapons.MoveNext())yield return weapons.Current;
         live.Draw(sprite,mr,null,-1,0);
         cam.targetTexture=null;Destroy(cam.gameObject);Destroy(rig);Destroy(tex);RenderTexture.ReleaseTemporary(rt);
         Note("TEST Finished");

@@ -47,7 +47,7 @@ def coord(x,y,t):
     co,si=math.cos(t['angle']),math.sin(t['angle'])
     return p[0]+s[0]*x*co-s[1]*y*si,p[1]+s[0]*x*si+s[1]*y*co
 
-def profile(go,parent=None):
+def profile(go,parent=None,outer=None):
     transform=tr(go)
     q=transform['m_LocalRotation']
     t=dict(name=cname(go),pos=list(transform['m_LocalPosition'].values())[:2],
@@ -71,6 +71,8 @@ def profile(go,parent=None):
         a,b=coord(x,y,t)
         if parent:
             a,b=coord(a,b,parent)
+        if outer:
+            a,b=coord(a,b,outer)
         return [round(-64*a,3),round(-64*b,3)]
     t['poly']=[[screen(*p) for p in points] for points in contours]
     return t
@@ -89,8 +91,8 @@ def shape(points):
 
 dyn=UnityPy.load(str(base/'herodynamic_assets_all.bundle'))
 
-def clips(name):
-    lib=next(o for o in dyn.objects if has_field(o,'clips') and
+def clips(name,source=dyn):
+    lib=next(o for o in source.objects if has_field(o,'clips') and
              o.read_typetree()['m_GameObject']['m_PathID'] and
              cname(obj(o,o.read_typetree()['m_GameObject']))==name)
     return {c['name']:c for c in lib.read_typetree()['clips'] if c['frames']}
@@ -99,8 +101,13 @@ def extract(group,lib,colname,bundle):
     rage=group=='Rage'
     basegroup=next(g for g in cfg if groupname(g)==('Warrior' if rage else group))
     group=ht['specialConfigs'][0] if rage else basegroup
-    tracks=clips(lib)
-    en=UnityPy.load(str(base/('herocollections_assets_'+bundle+'.bundle')))
+    crest=groupname(basegroup)
+    if crest=='Seafarer':
+        en=UnityPy.load(str(base/'dataassets_assets_assets/dataassets/herocontrollerconfigs.bundle'))
+        tracks=clips(lib,en)
+    else:
+        en=UnityPy.load(str(base/('herocollections_assets_'+bundle+'.bundle')))
+        tracks=clips(lib)
     col=next(o for o in en.objects if has_field(o,'spriteDefinitions') and o.read_typetree()['spriteCollectionName']==colname)
     tree=col.read_typetree()
     textures={}
@@ -111,15 +118,39 @@ def extract(group,lib,colname,bundle):
             targets['DashStab']=child
         if cname(child)==('SpinSlashRage' if rage else 'SpinSlash'):
             targets['Spin']=child
+        if crest in ('Toolmaster','Witch','Seafarer'):
+            extra={'DownSlash New':'DownNew','DownSlash New Charged':'DownPower',
+                   'Dash Stab Charged':'DashPower','RevengeSlash':'Revenge',
+                   'Downstab':'Downstab','Slash Tear':'Tear','AltSlash Tear':'AltTear',
+                   'UpSlash Tear':'UpTear','Downstab Tear':'DownTear','Dash Attack Tear':'DashTear'}
+            if crest=='Seafarer':
+                extra['Dash Stab']='DashStab'
+            if cname(child) in extra:
+                targets[extra[cname(child)]]=child
         if cname(child)=='RecoilStab':
             targets['RecoilStab']=child
+    if crest=='Witch':
+        for ch in children(targets['DashStab']):
+            if cname(ch) in ('Dash Stab 1','Dash Stab 2'):
+                targets['Dash'+cname(ch)[-1]]=ch
     for k,go in targets.items():
         if not go or k=='TauntSlash':
             continue
         t=profile(go)
+        if k in ('Dash1','Dash2'):
+            parent=profile(targets['DashStab'])
+            t=profile(go,parent)
+            assert abs(parent['angle'])<1e-5 and abs(t['angle'])<1e-5
+            t['pivot']=list(coord(*t['pos'],parent))
+            t['parent']={key:parent[key] for key in ('name','scale','pos')}
+            t['effect']='DashStabEffect '+k[-1]
         if k=='ChargeSlash':
             t['effect']='NA Charged Effect' if lib=='Knight' else 'Slash_Charged Effect'
             t['parts']=[x for x in (profile(c,t) for c in children(go)) if x['poly']]
+            if crest=='Toolmaster':
+                carrier=next(c for c in children(go) if cname(c)=='damager')
+                tip=next(c for c in children(carrier) if cname(c)=='damager front')
+                t['parts']=[profile(tip,profile(carrier),t)]
         if k=='DashStab' and 'effect' not in t:
             t['effect']='DashStabEffect'
         if t.get('effect') in tracks:
@@ -133,6 +164,10 @@ def extract(group,lib,colname,bundle):
                     t['frames'].append(dict(event=None,ink=None))
                     continue
                 slot=tree['spriteDefinitions'][f['spriteId']]
+                if not slot['name']:
+                    assert k=='Revenge'
+                    t['frames'].append(dict(event=None,ink=None))
+                    continue
                 page=slot['materialId']
                 if page not in textures:
                     # Screen and regular materials can share one texture.
@@ -143,8 +178,16 @@ def extract(group,lib,colname,bundle):
                     textures[page]=tex.read().image
                 ref=({'x':t['pos'][0],'y':t['pos'][1]}, {'x':t['scale'][0],'y':t['scale'][1]},t['angle'])
                 pts=samples(textures[page],slot,ref)
+                if 'parent' in t:
+                    pts=[(-64*a,-64*b) for a,b in (coord(-x/64,-y/64,parent) for x,y in pts)]
                 t['frames'].append(dict(event=f['eventInfo'] if f['triggerEvent'] else None,ink=shape(pts)))
         result[k]=t
+    if crest=='Witch':
+        # Anonymous 1x1 cells reuse the same blank. Preserve the real
+        # seven-slot clock even though the sprite index lists only 4 and 6.
+        names=[tree['spriteDefinitions'][f['spriteId']]['name'] for f in tracks['Revenge Slash']['frames']]
+        assert [i for i,n in enumerate(names) if n]==[4,6]
+        result['Revenge']['bodyIDs']=[f['spriteId'] for f in tracks['Revenge Slash']['frames']]
     print(lib,'attack profiles',len(result))
     return result
 
@@ -152,6 +195,9 @@ info={'game':version,'Hunter':extract('Default','Knight','Knight','shared'),
       'Wanderer':extract('Wanderer','Hornet CrestWeapon Dagger Anim','Hornet CrestWeapon Dagger Cln','crestwanderer'),
       'Warrior':extract('Warrior','Hornet CrestWeapon Warrior Anim','Hornet CrestWeapon Warrior Cln','crestbeast'),
       'Rage':extract('Rage','Hornet CrestWeapon Warrior Anim','Hornet CrestWeapon Warrior Cln','crestbeast'),
-      'Shaman':extract('Shaman','Hornet CrestWeapon Shaman Anim','Hornet CrestWeapon Shaman Cln','crestshaman')}
+      'Shaman':extract('Shaman','Hornet CrestWeapon Shaman Anim','Hornet CrestWeapon Shaman Cln','crestshaman'),
+      'Toolmaster':extract('Toolmaster','Hornet CrestWeapon Drill Lance Anim','Hornet CrestWeapon Drill Lance Cln','crestarchitect'),
+      'Witch':extract('Witch','Hornet CrestWeapon Whip Anim','Hornet CrestWeapon Whip Cln','crestwitch'),
+      'Seafarer':extract('Seafarer','Hornet CrestWeapon Seafarer Anim','Hornet CrestWeapon Seafarer Cln',None)}
 dest.mkdir(parents=True,exist_ok=True)
 (dest/'ranges.json').write_text(json.dumps(info,indent=2),encoding='utf8')

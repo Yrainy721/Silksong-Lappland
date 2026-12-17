@@ -61,7 +61,7 @@ const {createCanvas}=from('@napi-rs/canvas');
 const {createHash}=require('node:crypto');
 const {nextIndex}=require('./sample.cjs');
 const hash=data=>createHash('sha256').update(data).digest('hex');
-const dest=path.resolve(process.env.LAPPLAND_LIVE_OUTPUT||path.join(root,'tmp/spine602'),'payload');
+const dest=path.resolve(process.env.LAPPLAND_LIVE_OUTPUT||path.join(root,'tmp/spine603'),'payload');
 const wrap=a=>Math.atan2(Math.sin(a),Math.cos(a));
 const rotate=(x,y,a)=>[x*Math.cos(a)-y*Math.sin(a),x*Math.sin(a)+y*Math.cos(a)];
 function local(b,x,y){return rotate(x-b.x,y-b.y,-b.angle)}
@@ -101,7 +101,7 @@ function tile(p){
  const t={w:Math.ceil(w*scale),h:Math.ceil(h*scale),source:p.texture};
  tiles.set(key,t);return t;
 }
-function makeAtlas(tex,stable){
+function makeAtlas(tex,stable,prior){
  const W=2048; let x=0,y=0,rh=0;
  const front={w:tex.w,h:tex.h,source:tex};
  // Adding a crest should not repack the glider and aerial accents.
@@ -116,7 +116,7 @@ function makeAtlas(tex,stable){
  // Put additional accents in free rectangles between the old shelves.
  // Preserve the same two-pixel border on every side.
  const H=2**Math.ceil(Math.log2(y+rh));assert(H<=4096);
- for(const t of items.slice(stable).sort(byHeight)){
+ for(const t of [...items.slice(stable,prior).sort(byHeight),...items.slice(prior).sort(byHeight)]){
   const xs=[2,...packed.map(p=>p.x+p.w+4)].sort((a,b)=>a-b);
   const ys=[2,...packed.map(p=>p.y+p.h+4)].sort((a,b)=>a-b);
   find:for(const v of new Set(ys)){
@@ -149,7 +149,7 @@ function frame(a){
  // Revolving attacks interpolate the whole body about the core, never
  // along a chord between two distant foot origins. All others retain
  // their unrotated scene pivot, including movable accessories.
- const scene={x:0,y:a.pair?1:0,angle:a.revolve||0,parent:-2,name:'scene'};
+ const scene={x:0,y:a.pair?1:0,angle:a.revolve||a.turn||0,parent:-2,name:'scene'};
  bones.unshift(scene);
  const poses=bones.map((b,i)=>{
   const parent=b.parent+1;assert(parent<i);
@@ -353,17 +353,23 @@ async function main(){
  stats.extraClips=extra.length;
  stats.extraFrames=extra.reduce((n,c)=>n+c.slots.length,0);
  stats.extraKeys=extra.flatMap(c=>c.slots).reduce((n,s)=>n+s.keys.size,0);
- const atlas=makeAtlas(set.front.tex,stable);
+ const prior=tiles.size;
+ const weapons=require('./weapons.cjs').makeWeapons(set,v,frame,dest,reach.solve);
+ stats.weaponClips=weapons.length;
+ stats.weaponFrames=weapons.reduce((n,c)=>n+c.slots.length,0);
+ stats.weaponKeys=weapons.flatMap(c=>c.slots).reduce((n,s)=>n+s.keys.size,0);
+ const atlas=makeAtlas(set.front.tex,stable,prior);
  const first=tracks[0].slots[0].keys.get(-1);
  stats.bones=first.bones.length-1;stats.atlas=[atlas.W,atlas.H];
- int(0x3453524c);
+ int(0x3553524c);
  int(atlas.png.length);atlas.png.copy(buf,pos);pos+=atlas.png.length;
  word(first.bones.length);
  for(const b of first.bones){word(b.parent+2);str(b.name)}
- word(tracks.length+attacks.length+extra.length);
- for(const {c,slots,id:crest,route,profile,charge} of [...tracks,...attacks,...extra]){
+ word(tracks.length+attacks.length+extra.length+weapons.length);
+ for(const {c,slots,id:crest,route,profile,charge,ratio} of [...tracks,...attacks,...extra,...weapons]){
   byte(crest||0);
   if(crest){byte(route);profile.scale.forEach(float);profile.pos.forEach(float);charge.forEach(float);byte(profile.long===true?1:0)}
+  if(crest>=6)ratio.forEach(float);
   str(c.name);word(slots.length);
   for(const [i,cell]of slots.entries()){
    str(cell.name);
@@ -384,6 +390,8 @@ async function main(){
  fs.mkdirSync(dest,{recursive:true});
  fs.writeFileSync(path.join(dest,'LapplandDefault.lsr'),payload);
  fs.writeFileSync(path.join(dest,'../export.json'),JSON.stringify({...stats,
+   weapons:weapons.map(({id,c,route,ref,slots,ratio})=>[id,c.name,route,slots.length,c.fps,c.library||'Knight',
+     slots.map(s=>[...s.keys.keys()]),ref,ratio]),
    extra:extra.map(({id,c,route,slots})=>[id,c.name,route,slots.length,c.fps,c.library||'Knight',
      slots.map(s=>[...s.keys.keys()])]),
    attacks:attacks.map(({id,c,route,slots})=>[id,c.name,route,slots.length,c.fps]),motions:tracks.map(({c,slots})=>[c.name,slots.length,c.fps])},null,2));
