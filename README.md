@@ -1,64 +1,54 @@
-# Silksong-Lappland
+<div align="center">
 
-> **仅收割者纹章经过人工实测，未发现问题。其他纹章尚未经过人工实战确认，可能存在动作、握剑或特效错位。**
+# 丝之歌 × 拉普兰德
 
-《空洞骑士：丝之歌》拉普兰德双皮肤模组，包含默认服装与典雅厄兆。角色动作、挥剑特效、血量头像和主界面随皮肤切换，保留游戏原有的操作、攻击判定、语音和预渲染 CG。
+**默认服装　·　典雅厄兆**
 
-## 下载与安装
+双剑动作、挥剑特效、血量头像与标题画面随服装切换。保留原版操作、攻击判定、语音与 CG。
 
-[下载 v0.5.11 双皮肤安装包（约 458 MiB）](https://github.com/Yrainy721/Silksong-Lappland/releases/download/v0.5.11/Silksong-Lappland-v0.5.11.zip)。请在 Releases 中选择这个 ZIP，GitHub 自动生成的 Source code 压缩包不含皮肤。
+**[下载双皮肤模组 · v0.5.11 · 458 MiB](https://github.com/Yrainy721/Silksong-Lappland/releases/download/v0.5.11/Silksong-Lappland-v0.5.11.zip)**
 
-本次测试使用 Windows 版游戏 1.1.33404、BepInEx 5.4.23.4 和 Stitchwork 0.9.2。请先安装这两个加载器，并确认能打开 Stitchwork 的皮肤列表。下载包不含游戏和加载器。
+[更新记录](docs/changelog.md)　·　[已知问题](docs/known-issues.md)　·　[反馈问题](https://github.com/Yrainy721/Silksong-Lappland/issues/new)
 
-1. 完全退出游戏。解压安装包，通过 Steam 的「浏览本地文件」找到游戏主程序所在目录。
-2. 更新旧版时，把 `Packs` 中的 `Lappland_Default` 和 `Lappland_ElegantOmen` 先移到游戏目录外备份。也请备份并移出 `BepInEx/plugins` 中旧的 `LapplandAir`、`LapplandTitle` 和 `LapplandLace`。旧版的贴图定位文件名可能不同，直接覆盖会留下重复图。
-3. 把安装包里的 `Packs` 和 `BepInEx` 两个文件夹合并到游戏主目录。请保留文件夹名称，避免出现 `Packs/Packs`。无需替换其他模组或配置。
-4. 启动游戏，在 Stitchwork 中仅启用一套拉普兰德皮肤。若切换后未刷新，可退出游戏并重新启动。
+</div>
 
-## v0.5.11 · 收割者上劈与普攻
+> [!IMPORTANT]
+> 仅**收割者纹章**经过人工实战测试，未发现问题。其他纹章仍待验证。<br>
+> 乘坐潜钟时可能短暂变回大黄蜂。详见[特殊场景清单](docs/known-issues.md)。
 
-- 上劈改为反握起手。亮剑从身后向头顶划过，持剑手始终在前，另一只手压低护在身侧。空中抬膝时仍能看清握柄。
-- 第一段普攻由亮剑从头顶向前下方挥出，第二段由暗剑沿下弧挑起，保留游戏原来的两道刀光、攻击时长、伤害和判定。
-- 两套皮肤的地面与空中动作同步更新。收割者与猎人共用的收势、其他纹章、界面和插件均沿用上一版。
+## 安装
 
-## v0.5.10 · 连斩与双剑遮挡
+测试环境为 Windows 版《空洞骑士：丝之歌》1.1.33404、BepInEx 5.4.23.4 和 Stitchwork 0.9.2。请先装好两个前置，确认能打开 Stitchwork 皮肤列表。
 
-- 调整收割者连击的重复帧，普攻和蓄力斩分别给两把剑留出挥动空间。上劈先分开双手，远侧剑从背后掠过头顶。
-- 修正其他纹章的握柄重叠和部分手腕被膝盖挡住的问题，衔接空中攻击和落地动作。两套服装共用手臂转角，并按各自的袖口、手套和护手处理遮挡。
-- 保留原游戏输入、攻击事件和判定。升级时请先移出两套旧皮肤，少量动作扩大了贴图边界，直接覆盖会留下旧文件。
+1. 退出游戏，在 Steam 里选择「管理 → 浏览本地文件」。**升级旧版时先按下方说明移出旧文件。**
+2. 解压下载的模组，将 `Packs` 和 `BepInEx` 合并到游戏主程序所在目录。
+3. 启动游戏，在 Stitchwork 中只启用一套拉普兰德皮肤。切换后若未刷新，重启游戏。
 
-## v0.5.9 · 左右手与反握
+<details>
+<summary><strong>升级、回退与卸载</strong></summary>
 
-修正默认服装和典雅厄兆握剑时左右手贴图重叠的问题。近侧手使用自己的手背和袖口，远侧手保留握柄的手指。腾空、转身、上劈、战吼和十字绣沿用原来的剑尖轨迹、人物定位和动作时长。
+退出游戏，将以下目录移到游戏目录外备份。直接覆盖可能留下旧贴图。
 
-## v0.5.8 · 双剑握持
-
-按两套服装各自的掌心和剑柄位置重新对齐双手。手指随剑柄转动，衣带在近侧护手后方。普通攻击、蓄力、空中动作、十字绣、疾跑收势以及战吼的起手、保持和复位均使用同一套握剑规则。保留攻击时序与游戏判定。
-
-## v0.5.7 · 失心蕾丝
-
-含此前的深渊跳水、入场下落和见面迎战修正。本版补上黑线十字斩命中后的主角剪影、战后俯身托举和起身，重做回头、转回、蓄力、取消、抛出与超级跳。长时间等待时，角色保持姿势，发梢、耳朵和衣摆继续随风摆动。
-
-| 组件 | 用途 |
+| 位置 | 移出的子目录 |
 | --- | --- |
-| LapplandAir | 空地共用动作的姿势切换和疾跑收势 |
-| LapplandLace | 战后托举时协调人物、游戏自带的蕾丝前景和手臂的遮挡。请与本版皮肤一起安装 |
-| LapplandTitle | 双皮肤标题画面。喜欢原版标题可单独移出此组件 |
+| `Packs` | `Lappland_Default`、`Lappland_ElegantOmen` |
+| `BepInEx/plugins` | `LapplandAir`、`LapplandLace`、`LapplandTitle` |
 
-已在隔离的 Unity 标题场景中使用游戏动画控制器与独立渲染器进行逐帧验证，每套抽查了 2,065 个帧位，包括收割者双刀、空中攻击与落地切换。另行检查了战吼、入场、黑线抓取、托举与超级跳。上述逐帧检查未使用玩家存档进行完整 Boss 实战。其他场景可能仍有未替换的特殊动作。
+卸载到此完成。升级时接着执行安装第 2 步，回退时放回旧版备份。保留其他模组、配置与存档。
 
-## 卸载与反馈
+</details>
 
-退出游戏后移出上述两个皮肤目录和三个同名插件目录。回退时放回之前的备份即可，无需更改存档。
+<details>
+<summary>常见问题</summary>
 
-反馈问题时，请写明游戏与模组版本、所用服装、场景和触发顺序。如能附上问题前后几秒的录像，会更容易定位。
+- **没有找到皮肤**　确认下载的是 `Silksong-Lappland-v0.5.11.zip`，检查是否多套了一层 `Packs/Packs`。
+- **想用原版标题**　退出游戏后单独移出 `BepInEx/plugins/LapplandTitle`。
+- **只在个别场景变回大黄蜂**　先对照[已知问题](docs/known-issues.md)。反馈新场景时请附上皮肤、纹章与触发步骤。
+
+</details>
+
+---
+
+[开发与校验](DEVELOPMENT.md) · [动作制作复盘](skills/silksong-motion/references/experience.md) · [Codex 技能](skills/silksong-motion/SKILL.md)
 
 非官方同人模组。角色与原作相关权利归各自权利人所有。
-
-## 项目经验与开发
-
-- [双剑握持、刀光对齐和动作排错复盘](skills/silksong-motion/references/experience.md)
-- [运行时插件编译、源码范围和安装包校验](DEVELOPMENT.md)
-- [Codex 技能](skills/silksong-motion/SKILL.md) · [单独下载技能包](https://github.com/Yrainy721/Silksong-Lappland/releases/download/v0.5.11/silksong-motion.zip)
-
-技能包供开发和排错使用，游玩只需安装模组。源码不含游戏、原始角色素材和历次构建数据。
