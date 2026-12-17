@@ -8,13 +8,17 @@ namespace Lappland.Live {
     // name the hitbox chosen before that flag changes, not the sprite clip.
     internal enum Strike : byte {
         None, Normal, Alternate, Up, Down, AlternateDown, Wall, Dash, DashAlt, Charge, Recoil, Spin, SpinRage,
-        DownNew, DrillCharged, DashCharged, Revenge
+        DownNew, DrillCharged, DashCharged, Revenge, DashUpper
     }
 
     internal struct ReachScale {
         public Vector2 axes;
         public Vector2 shift;
-        public bool Same(ReachScale other){return axes==other.axes&&shift==other.shift;}
+        public bool hasEffect;
+        public float effectTime;
+        public bool Same(ReachScale other){
+            return axes==other.axes&&shift==other.shift&&hasEffect==other.hasEffect&&effectTime==other.effectTime;
+        }
     }
 
     // Weights are zero over the grip, guard, hands and the entire spare blade.
@@ -63,11 +67,18 @@ namespace Lappland.Live {
         int crest;
         Strike route;
         GameObject attack;
+        tk2dSpriteAnimator trail;
+        MeshRenderer trailRenderer;
+        SpriteRenderer chargeSprite;
+        Animator chargeClock;
+        Sprite seenFlash;
+        int chargeCell;
         PolygonCollider2D poly,second,originalDown,newDown,normalDash,strongDash;
         readonly List<Vector2> points=new List<Vector2>(32);
 
         public void Clear(){
             group=null;root=null;attack=null;poly=null;second=null;route=Strike.None;crest=0;
+            trail=null;trailRenderer=null;chargeSprite=null;chargeClock=null;seenFlash=null;chargeCell=-1;
             originalDown=null;newDown=null;normalDash=null;strongDash=null;
         }
         public int Identify(HeroController.ConfigGroup next,bool rage){
@@ -76,7 +87,7 @@ namespace Lappland.Live {
                 Clear();group=next;root=next.ActiveRoot;
                 string name=root.name;
                 crest=name=="Default"?1:name=="Wanderer"?2:name=="Warrior"?3:name=="Shaman"?4:
-                    name=="Toolmaster"?6:name=="Witch"?7:name=="Seafarer"?8:0;
+                    name=="Toolmaster"?6:name=="Witch"?7:name=="Seafarer"?8:name=="Scythe"?12:0;
                 if(crest==6||crest==7){
                     originalDown=Shape(group.DownSlashObject);newDown=Shape(Child("DownSlash New"));
                     if(crest==6){
@@ -123,6 +134,7 @@ namespace Lappland.Live {
                 case Strike.DownNew: attack=Child("DownSlash New");break;
                 case Strike.DrillCharged: attack=Child("DownSlash New Charged");break;
                 case Strike.DashCharged: attack=Child("Dash Stab Charged");break;
+                case Strike.DashUpper: attack=Child("DashUpper Slash");break;
                 case Strike.Revenge: attack=Child("RevengeSlash");break;
                 case Strike.AlternateDown: attack=group.AltDownSlashObject;break;
                 case Strike.Wall: attack=crest==5?Child("WallSlash Rage"):group.WallSlashObject;break;
@@ -142,6 +154,18 @@ namespace Lappland.Live {
                     break;
             }
             if(!attack)return;
+            if(crest==12){
+                if(kind==Strike.Charge){
+                    chargeSprite=attack.GetComponent<SpriteRenderer>();
+                    chargeClock=attack.GetComponent<Animator>();
+                    seenFlash=null;chargeCell=-1;
+                }else{
+                    trail=attack.GetComponent<tk2dSpriteAnimator>();
+                    trailRenderer=attack.GetComponent<MeshRenderer>();
+                    poly=Shape(attack);
+                }
+                return;
+            }
             if(kind==Strike.Charge&&crest==1){
                 var first=attack.transform.Find("slash 01");
                 var last=attack.transform.Find("slash 02");
@@ -175,17 +199,61 @@ namespace Lappland.Live {
             for(int i=0;i<points.Count;i++)x=Mathf.Min(x,local.MultiplyPoint3x4(points[i]+offset).x);
             return -x*64f/original;
         }
+        // An independent effect clock can be partway through a cell while
+        // the body is on a repeated sprite. Read it without seeking it.
+        bool ReadEffect(Slot cell,ref ReachScale sample){
+            if(!attack.activeInHierarchy)return false;
+            if(route==Strike.Charge){
+                if(!chargeSprite||!chargeSprite.enabled||!chargeSprite.sprite)return false;
+                if(seenFlash!=chargeSprite.sprite){
+                    seenFlash=chargeSprite.sprite;
+                    string name=seenFlash.name;
+                    const string prefix="attack_charge_slash_effect_scythe";
+                    int number;
+                    chargeCell=name.StartsWith(prefix,StringComparison.Ordinal)&&
+                        int.TryParse(name.Substring(prefix.Length),out number)?number-2:-1;
+                }
+                if(chargeCell<0||chargeCell>=5)return false;
+                float t=chargeCell+.5f;
+                if(chargeClock&&chargeClock.isActiveAndEnabled&&chargeClock.isInitialized&&chargeClock.layerCount>0){
+                    float raw=chargeClock.GetCurrentAnimatorStateInfo(0).normalizedTime*6f;
+                    t=Mathf.Clamp(raw,chargeCell,chargeCell+.99999f);
+                }
+                sample.hasEffect=true;sample.effectTime=t;
+                return true;
+            }
+            if(!trail||!trailRenderer||!trailRenderer.enabled)return false;
+            var clip=trail.CurrentClip;
+            if(clip==null||clip.name!=cell.guide.effect||clip.frames==null)return false;
+            int frame=trail.CurrentFrame;
+            if(frame<0||frame>=clip.frames.Length)return false;
+            float tick=trail.ClipTimeSeconds*(trail.ClipFps>0f?trail.ClipFps:clip.fps);
+            if(!(tick>=0f)||float.IsInfinity(tick))return false;
+            sample.hasEffect=true;
+            sample.effectTime=Mathf.Clamp(tick,frame,frame+.99999f);
+            return true;
+        }
         public ReachScale Measure(Slot cell,bool gameplay){
             if(route!=cell.route||!attack)Bind(cell.route);
             ReachScale adjustment=new ReachScale();
             if(!attack)return adjustment;
+            bool showing=crest==12&&ReadEffect(cell,ref adjustment);
+            if(crest==12&&route==Strike.Charge){
+                // Its normal Animator holds this effect in scene space.
+                // Track the actual displacement only during the swing.
+                if(showing){
+                    var offset=cell.position-(Vector2)attack.transform.localPosition;
+                    if(offset.sqrMagnitude<9f)adjustment.shift=offset*64f;
+                }
+                return adjustment;
+            }
             bool spin=route==Strike.Spin||route==Strike.SpinRage;
             if(route==Strike.Charge&&(crest==1||crest>=6)){
                 float ratio=Mathf.Max(ChargeRatio(poly,cell.chargeA),ChargeRatio(second,cell.chargeB));
                 if(ratio>.55f&&ratio<1.55f)adjustment.axes.x=ratio-1f;
                 return adjustment;
             }
-            if(Active(poly)){
+            if(Active(poly)||showing){
                 Vector3 s=attack.transform.localScale;
                 var ratio=new Vector2(s.x/cell.scale.x,s.y/cell.scale.y);
                 if(Valid(ratio))adjustment.axes=ratio-Vector2.one;

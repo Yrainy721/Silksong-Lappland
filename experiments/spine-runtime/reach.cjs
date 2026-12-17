@@ -120,7 +120,7 @@ function axes(profile,goal,weight){
  const dx=(x*c+y*s)*weight,dy=(-x*s+y*c)*weight;
  return [c*dx,s*dx,-s*dy,c*dy];
 }
-function solve(set,c,i,a,side,key,profile,tag,trace,spare){
+function solve(set,c,i,a,side,key,profile,tag,trace,spare,order){
  const s=fit.base[side],other=fit.base[1-side];
  const hand=s.side,depth=side?'depthNear':'depthFar';
  const k={...a.hands,near:a.hands.near.slice(),far:a.hands.far.slice()};
@@ -196,6 +196,7 @@ function solve(set,c,i,a,side,key,profile,tag,trace,spare){
    for(const p of restore)list.splice(list.indexOf(p),1);
    list.splice(list.findIndex(p=>p.name==='F_L_Hand'),0,...restore);
  }
+ if(order)order(pose);
  if(!goal)goal=tip;
  const offset=[goal[0]-tip[0],goal[1]-tip[1]];
  const before=tip;

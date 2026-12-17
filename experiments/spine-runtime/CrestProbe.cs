@@ -80,7 +80,7 @@ public sealed partial class LapplandQA600 {
         }
         var warrior=library["Hornet CrestWeapon Warrior Anim"];
         var shaman=library["Hornet CrestWeapon Shaman Anim"];
-        var beast=FakeGroup("Warrior");var caster=FakeGroup("Shaman");var reaper=FakeGroup("Scythe");
+        var beast=FakeGroup("Warrior");var caster=FakeGroup("Shaman");var unknown=FakeGroup("Unknown");
         var objects=new Dictionary<string,GameObject>();
         foreach(var d in rows){
             string id=d[0]+d[4];
@@ -118,7 +118,7 @@ public sealed partial class LapplandQA600 {
             for(int side=0;side<2;side++){
                 bool flip=side==1;
                 Set(clip,i,flip);
-                Check(!live.Draw(sprite,mr,clip,i,0,air,reaper,rage)&&!mr.forceRenderingOff,"reaper hijacked "+key);
+                Check(!live.Draw(sprite,mr,clip,i,0,air,unknown,rage)&&!mr.forceRenderingOff,"unknown crest hijacked "+key);
                 if(d[3].StartsWith("p")){
                     int j=int.Parse(d[3].Substring(1));
                     Set(channel,4+j,flip);
@@ -187,6 +187,6 @@ public sealed partial class LapplandQA600 {
         Note("Beast and Shaman clocks "+clock);
         anim.Stop();anim.Library=knight;
         live.Draw(sprite,mr,null,-1,0);
-        Destroy(beast.ActiveRoot);Destroy(caster.ActiveRoot);Destroy(reaper.ActiveRoot);
+        Destroy(beast.ActiveRoot);Destroy(caster.ActiveRoot);Destroy(unknown.ActiveRoot);
     }
 }

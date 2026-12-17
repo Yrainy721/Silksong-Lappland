@@ -83,3 +83,27 @@ for(const [id,name,route,count,fps,lib,slots,ref,ratio] of build.weapons){
 assert.equal(materials.length,build.weaponKeys);
 fs.writeFileSync(path.join(dir,'weapons.tsv'),materials.join('\n')+'\n');
 console.log('Prepared '+materials.length+' Architect, Witch and Seafarer poses with '+solves.length+' blade targets');
+
+// Keep actual timing, sprite libraries and local transforms independent
+// from the controller used by the probe. No slash images are exported.
+const scythe=shapes.Reaper;
+const roster=[];
+for(const [,name,route,count,fps,lib,slots,ref,ratio,guide,hand]of build.reaper){
+ const p=route?scythe[ref]:null;
+ assert(count===slots.length&&fps>0);
+ const kind=!route?'none':route===9?'charge':Array.isArray(p.long)?'override':p.long?'needle':'none';
+ const visible=route===9?[0,1,2,3,4]:route?p.frames.flatMap((f,i)=>f.ink?[i]:[]):[];
+ // DashStabEffect cell 3 is a detached wake at floor level,
+ // past the last tip and after the end of the damaging thrust.
+ if(name==='Dash Attack')assert.equal(visible.pop(),3);
+ const fx=route===9?p.clock.clip:p?.effect;
+ const hz=route===9?p.clock.fps:p?.fps;
+ if(route)assert(visible.length&&fx&&hz&&guide);
+ for(const [i,variants]of slots.entries())for(const phase of variants){
+   roster.push([name,i,phase===3?'air':'main',route,lib,ref||'-',p?.name||'-',...p?.pos||[0,0],
+    ...p?.scale||[1,1],p?.angle||0,kind,...ratio,fx||'-',hz||0,visible.join(',')||'-',fps,hand??-1].join('\t'));
+ }
+}
+assert.equal(roster.length,build.reaperKeys);
+fs.writeFileSync(path.join(dir,'reaper.tsv'),roster.join('\n')+'\n');
+console.log('Prepared '+roster.length+' Reaper poses');

@@ -7,7 +7,7 @@ using UnityEngine;
 using UnityEngine.InputSystem;
 using Lappland.Live;
 
-[BepInPlugin("local.lappland.motionlive","Lappland Motion Live","0.6.3")]
+[BepInPlugin("local.lappland.motionlive","Lappland Motion Live","0.6.4")]
 [BepInDependency("Stitchwork")]
 [DefaultExecutionOrder(31580)]
 public sealed class LapplandMotionLive : BaseUnityPlugin {
@@ -27,7 +27,7 @@ public sealed class LapplandMotionLive : BaseUnityPlugin {
     MeshRenderer heroMesh;
     Slot last;
     int phase=-2,channel=-1;
-    static readonly string[] Crests={"","Hunter","Wanderer","Beast","Shaman","Beast (rage)","Architect","Witch","Seafarer"};
+    static readonly string[] Crests={"","Hunter","Wanderer","Beast","Shaman","Beast (rage)","Architect","Witch","Seafarer","","","","Reaper"};
     Segment uploaded;
     Vector3 lastScale;
     Color32 lastTint;
@@ -48,7 +48,7 @@ public sealed class LapplandMotionLive : BaseUnityPlugin {
             var t=Type.GetType("Stitchwork.Packs.PackManager, Stitchwork",true);
             paths=(Func<IReadOnlyList<string>>)Delegate.CreateDelegate(typeof(Func<IReadOnlyList<string>>),
                 t.GetProperty("ActivePackPaths",BindingFlags.Public|BindingFlags.Static).GetGetMethod());
-            Logger.LogInfo("Default outfit, seven live crests ready. F8 toggles the live layer.");
+            Logger.LogInfo("Default outfit, eight live crests ready. F8 toggles the live layer.");
         }catch(Exception e){Fail(e);}
     }
     void Select(){
@@ -70,7 +70,7 @@ public sealed class LapplandMotionLive : BaseUnityPlugin {
         if(eligible&&bank==null){
             bank=new SkeletonBank();
             bank.Read();
-            Logger.LogInfo("Motion bank ready: "+bank.clips.Count+" movement + "+bank.hunter.Count+" Hunter + "+bank.wanderer.Count+" Wanderer + "+bank.ExtraCount+" Beast/Shaman + "+bank.WeaponCount+" Architect/Witch/Seafarer / "+bank.frameCount+" frames / "+(bank.bones.Length-1)+" bones");
+            Logger.LogInfo("Motion bank ready: "+bank.clips.Count+" movement + "+bank.hunter.Count+" Hunter + "+bank.wanderer.Count+" Wanderer + "+bank.ExtraCount+" Beast/Shaman + "+bank.WeaponCount+" Architect/Witch/Seafarer + "+bank.ReaperCount+" Reaper / "+bank.frameCount+" frames / "+(bank.bones.Length-1)+" bones");
         }
     }
     void Hide(){
@@ -120,12 +120,13 @@ public sealed class LapplandMotionLive : BaseUnityPlugin {
         return clip=="Sprint Air"||clip=="Sprint Air Loop"||clip=="Sprint Air Short"||
             clip=="Air Dash"||clip=="Shuttlecock";
     }
-    void Paint(Segment next,float t,Vector3 scale,Color32 tint,ReachScale reach) {
+    void Paint(Slot cell,Segment next,float t,Vector3 scale,Color32 tint,ReachScale reach) {
         bool reset=uploaded!=next;
         bool change=lastScale!=scale;
         int n=next.uv.Length;
         if(reset||t!=lastTime||change||!reach.Same(lastReach)){
             next.Skin(t,bank.parents,bank.bones,bank.positions,scale.x,scale.y);
+            if(next.reaper!=null)next.reaper.Apply(bank.positions,t,scale.x,scale.y,cell.guide.Goal(cell,t,reach));
             if(next.blade!=null)next.blade.Apply(bank.positions,t,scale.x,scale.y,reach);
             if(next.spin!=null)next.spin.Apply(bank.positions,t,scale.x,scale.y,reach,bank.bones[0]);
             if(reset)geometry.Clear(false);
@@ -188,7 +189,7 @@ public sealed class LapplandMotionLive : BaseUnityPlugin {
         int variant=channel>=0&&cell.variants[channel+1]!=null?channel+1:phase<0?0:phase+1;
         Segment seg=airborne&&cell.variants[4]!=null?cell.variants[4]:cell.variants[variant];
         var reach=cell.route==Strike.None?new ReachScale():attacks.Measure(cell,hero&&heroSprite==sprite);
-        Paint(seg,t,sprite.scale,sprite.VertexColor,reach);
+        Paint(cell,seg,t,sprite.scale,sprite.VertexColor,reach);
         if(crest!=0&&(seenCrests&(1<<crest))==0){
             seenCrests|=1<<crest;
             Logger.LogInfo("Attack rig active: "+Crests[crest]+" / "+clip.name+" / "+cell.route);

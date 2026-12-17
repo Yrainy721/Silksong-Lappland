@@ -118,6 +118,8 @@ def extract(group,lib,colname,bundle):
             targets['DashStab']=child
         if cname(child)==('SpinSlashRage' if rage else 'SpinSlash'):
             targets['Spin']=child
+        if crest=='Scythe' and cname(child) in ('DownSlash New','DashUpper Slash'):
+            targets['DownNew' if cname(child)=='DownSlash New' else 'DashUpper']=child
         if crest in ('Toolmaster','Witch','Seafarer'):
             extra={'DownSlash New':'DownNew','DownSlash New Charged':'DownPower',
                    'Dash Stab Charged':'DashPower','RevengeSlash':'Revenge',
@@ -137,6 +139,8 @@ def extract(group,lib,colname,bundle):
         if not go or k=='TauntSlash':
             continue
         t=profile(go)
+        if crest=='Scythe' and k=='DashUpper':
+            t['extra']=profile(next(ch for ch in children(go) if cname(ch)=='Extra Damager'),t)
         if k in ('Dash1','Dash2'):
             parent=profile(targets['DashStab'])
             t=profile(go,parent)
@@ -198,6 +202,43 @@ info={'game':version,'Hunter':extract('Default','Knight','Knight','shared'),
       'Shaman':extract('Shaman','Hornet CrestWeapon Shaman Anim','Hornet CrestWeapon Shaman Cln','crestshaman'),
       'Toolmaster':extract('Toolmaster','Hornet CrestWeapon Drill Lance Anim','Hornet CrestWeapon Drill Lance Cln','crestarchitect'),
       'Witch':extract('Witch','Hornet CrestWeapon Whip Anim','Hornet CrestWeapon Whip Cln','crestwitch'),
+      'Reaper':extract('Scythe','Hornet CrestWeapon Scythe Anim','Hornet CrestWeapon Scythe','crestreaper'),
       'Seafarer':extract('Seafarer','Hornet CrestWeapon Seafarer Anim','Hornet CrestWeapon Seafarer Cln',None)}
+# Reaper charge uses a Unity SpriteRenderer as opposed to a tk2d slash.
+# Read only the clip mapping and the numeric activation times for the test.
+def charge_clock():
+    import struct
+    import zlib
+    owner=next(g for g in cfg if groupname(g)=='Scythe')
+    charge=obj(hero,owner['ChargeSlash'])
+    ctrl=next(c.read_typetree()['m_Controller'] for c in comps(charge) if c.type.name=='Animator')
+    assets=UnityPy.load(str(base/'animations_assets_shared.bundle'))
+    controller=next(o for o in assets.objects if o.path_id==ctrl['m_PathID'])
+    seq=controller.read_typetree()['m_AnimationClips']
+    assert len(seq)==1 and cname(controller)=='Charge Slash Scythe'
+    anim=obj(controller,seq[0]).read_typetree()
+    table=anim['m_ClipBindingConstant']
+    bindings=table['genericBindings']
+    layers={zlib.crc32(cname(c).encode()):cname(c) for c in children(charge)}
+    assert len(bindings)==4 and bindings[-1]['isPPtrCurve']
+    batch=anim['m_MuscleClip']['m_Clip']['data']['m_StreamedClip']['data']
+    raw=struct.pack('<%dI'%len(batch),*batch)
+    at=0
+    state={}
+    frames=[]
+    while at<len(raw):
+        stamp,n=struct.unpack_from('<fi',raw,at)
+        at+=8
+        for _ in range(n):
+            idx,value=struct.unpack_from('<i12xf',raw,at)
+            at+=20
+            state[idx]=int(value)
+        if stamp>=0 and n:
+            frames.append(dict(t=round(stamp*anim['m_SampleRate'],4),sprite=state[3],
+                               colliders=[layers[bindings[j]['path']] for j in range(3) if state[j]]))
+    assert [x['sprite'] for x in frames]==list(range(6))
+    return dict(clip=anim['m_Name'],fps=anim['m_SampleRate'],sequence=frames)
+
+info['Reaper']['ChargeSlash']['clock']=charge_clock()
 dest.mkdir(parents=True,exist_ok=True)
 (dest/'ranges.json').write_text(json.dumps(info,indent=2),encoding='utf8')

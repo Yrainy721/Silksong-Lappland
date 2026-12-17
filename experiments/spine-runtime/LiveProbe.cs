@@ -8,7 +8,7 @@ using BepInEx;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 
-[BepInPlugin("local.lappland.qa.live","Lappland Live Test","0.6.3")]
+[BepInPlugin("local.lappland.qa.live","Lappland Live Test","0.6.4")]
 [BepInDependency("local.lappland.motionlive")]
 [BepInDependency("local.lappland.air")]
 public sealed partial class LapplandQA600 : BaseUnityPlugin {
@@ -250,6 +250,8 @@ public sealed partial class LapplandQA600 : BaseUnityPlugin {
             VerifyAir(lib,writer);
         }
         VerifyClock(lib,lines);
+        var reaper=VerifyReaper(lib);
+        while(reaper.MoveNext())yield return reaper.Current;
         var attacks=VerifyAttacks(lib);
         while(attacks.MoveNext())yield return attacks.Current;
         var crests=VerifyCrests(lib);

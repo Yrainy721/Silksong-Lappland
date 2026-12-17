@@ -1,4 +1,4 @@
-# Spine Runtime 实验 · v0.6.3 原皮建筑师、女巫与 Seafarer
+# Spine Runtime 实验 · v0.6.4 原皮收割者与刀光同步
 
 `LapplandMotionLive.dll` 是适配现有 Stitchwork 贴图包的 BepInEx 实验插件。启用拉普兰德默认服装后，游戏内按 **F8** 在实时骨架和已安装的贴图之间切换。开关仅对本次运行有效。只启用典雅厄兆、同时启用两套服装或未启用拉普兰德时，插件不接管显示。
 
@@ -8,7 +8,7 @@
 - 跳跃、二段跳、空中疾跑、滑翔、蹬墙、攀爬、翻越和滑坡。
 - 上升气流、超级跳跃和钩爪。钩爪有 7 个额外空中姿势，空中疾跑衔接有 15 个额外姿势。
 
-移动覆盖 Knight 库的 140 个片段和 821 个基础帧位，完整名单见 [export.cjs](export.cjs)。猎人、漫游者另有 20 个攻击相关片段，共 120 个基础帧位和 56 个空中变体。v0.6.2 新增 51 条动作轨道，共 322 个基础帧位、73 个空中变体和 9 个持续施法落地变体。v0.6.3 新增 72 条轨道，共 369 个基础帧位和 129 个空中变体。七个纹章现已接入实时攻击层。收割者仍沿用已有的攻击贴图，剧情、受击和无法识别的片段也交回原有渲染。保留 LapplandAir、LapplandLace、LapplandTitle 和 Stitchwork。停用时退出游戏并将单独的 LapplandMotionLive 文件夹移出 BepInEx/plugins。
+移动覆盖 Knight 库的 140 个片段和 821 个基础帧位，完整名单见 [export.cjs](export.cjs)。猎人、漫游者另有 20 个攻击相关片段，共 120 个基础帧位和 56 个空中变体。v0.6.2 新增 51 条动作轨道，共 322 个基础帧位、73 个空中变体和 9 个持续施法落地变体。v0.6.3 新增 72 条轨道，共 369 个基础帧位和 129 个空中变体。v0.6.4 补齐收割者的 18 段动作，含 90 个基础帧位和 32 个空中变体。原皮现有 8 个纹章接入实时攻击层。剧情、受击和无法识别的片段交回原有渲染。保留 LapplandAir、LapplandLace、LapplandTitle 和 Stitchwork。停用时退出游戏并将单独的 LapplandMotionLive 文件夹移出 BepInEx/plugins。
 
 ## 运行方式
 
@@ -28,9 +28,19 @@
 | 萨满 | 15 条轨道，含普攻、上劈、下劈与回收、墙上攻击、冲刺、蓄力、空中和地面施法、落地及治疗释放 |
 | 建筑师 | 20 条轨道，含两段刺击及旧版变体、墙上攻击、上劈、冲刺与蓄力冲刺、下钻、研磨、收招和蓄力突刺 |
 | 女巫 | 21 条轨道，含两段横扫、上劈、墙上攻击、两段冲刺、下击与追击、蓄力循环、反击和三种缚丝起手 |
+| 收割者 | 18 条轨道，含两段普攻、后上方挥剑、墙上攻击、冲刺上挑、新旧下劈、蓄力环斩及相应起手与收招 |
 | Seafarer（DLC） | 31 条轨道，含平刺、上刺、下刺、墙上攻击、冲刺跃击、钩住、扯回与取消、针技、空地缚丝和旋身释放 |
 
-[AttackSelector.cs](AttackSelector.cs) 按当前攻击组 Default、Wanderer、Warrior、Shaman、Toolmaster、Witch 或 Seafarer 选择轨道。游戏先选择攻击物体，再翻转 altAttack，因此 SlashAlt 对应 NormalSlashObject，Slash 对应 AlternateSlashObject，漫游者两次下劈也要按此顺序处理。优先跟随活动攻击物体的实际缩放。判定未启用时沿用相应长针倍率，上攻交换两个局部轴。猎人的两段蓄力分别读取活动子碰撞体，保留原生刀光、事件和伤害。
+[AttackSelector.cs](AttackSelector.cs) 按当前攻击组 Default、Wanderer、Warrior、Shaman、Toolmaster、Witch、Seafarer 或 Scythe 选择轨道。游戏先选择攻击物体，再翻转 altAttack，因此 SlashAlt 对应 NormalSlashObject，Slash 对应 AlternateSlashObject，漫游者两次下劈也要按此顺序处理。优先跟随活动攻击物体的实际缩放。判定未启用时沿用相应长针（`Longneedle`）倍率，上攻交换两个局部轴。猎人的两段蓄力分别读取活动子碰撞体，保留原生刀光、事件和伤害。
+
+### v0.6.4 的收割者
+
+[reaper.cjs](reaper.cjs) 为 9 种攻击记录带时间的剑尖轨迹。[ReaperSword.cs](ReaperSword.cs) 根据蒙皮后的实际握点旋转剑身，护手和手掌一起移动。其他 7 个纹章的动作数据保持不变。
+
+- 两段普攻的人物每秒 20 帧，刀光每秒 24 帧。优先读活动刀光的播放位置，未出现刀光时由人物时钟推算。复用同一张图的两个帧位可有不同手势。上劈向身后起手并保持同一只手持剑。
+- 装备长针时优先跟随攻击物体当前缩放。上劈的局部坐标旋转了 90 度，下劈用原生的独立倍率。只有主剑随攻击伸展，副剑保持原尺寸。
+- 蓄力斩由独立的 Unity Animator 播放。人物每秒 15 帧，刀光每秒 25 帧。根据当前刀光及其位置修正剑尖，不叠加普通攻击的长针倍率。
+- 刀光消散或独立拖尾不代表新的攻击。冲刺末尾贴地的余光保留原效果，收招时剑尖不追逐余光。原版伤害、碰撞和动画事件均不变。
 
 ### v0.6.3 的攻击切换
 
@@ -59,16 +69,20 @@ node --test "$lab\sample.test.cjs"
 & "$lab\build-live.ps1" -GameRoot $game -DevelopmentRoot $env:SILKSONG_MOTION_ROOT -WithProbe
 ```
 
-默认产物位于完整工程的 `tmp/spine603/payload`。测试安装时只复制 `LapplandMotionLive.dll` 到游戏的 `BepInEx/plugins/LapplandMotionLive/`。请勿复制 checks、独立的 .lsr 或测试插件。已有的 [sample.cjs](sample.cjs) 继续作为七个空中片段的离线参考，覆盖两套皮肤的角度、握点、循环和重复帧。
+默认产物位于完整工程的 `tmp/spine604/payload`。测试安装时只复制 `LapplandMotionLive.dll` 到游戏的 `BepInEx/plugins/LapplandMotionLive/`。请勿复制 checks、独立的 .lsr 或测试插件。已有的 [sample.cjs](sample.cjs) 继续作为七个空中片段的离线参考，覆盖两套皮肤的角度、握点、循环和重复帧。
 
 ## 验证边界
 
 [LiveProbe.cs](LiveProbe.cs) 仅供隔离的 QA-Lappland-* 副本使用，需要 batchmode、LapplandQA.enabled 标记、Live600.txt 和可写的截图目录。测试在标题场景的独立对象上播放实际 tk2d 片段，逐帧渲染左右朝向并读取画面。使用 `node check-live.cjs <export.json 路径> <base-Live600.tsv 路径>` 核对缺失帧、轮廓、颜色与边界。
 
-[AttackProbe.cs](AttackProbe.cs) 使用真实 tk2d 动作库、隔离的纹章配置和模拟攻击物体。长针倍率从本地游戏读取。双向渲染包括普通距离、装备长针和中间姿势。测试还检查收割者同名片段的回退、持剑手遮挡和两段蓄力的独立缩放。把 base-LapplandQA.log 和 checks/attack-pixels.tsv 保留在输出目录，运行 `node check-reach.cjs <输出目录> --table` 复核。
+[AttackProbe.cs](AttackProbe.cs) 使用真实 tk2d 动作库、隔离的纹章配置和模拟攻击物体。长针倍率从本地游戏读取。双向渲染包括普通距离、装备长针和中间姿势。测试还检查收割者同名片段的识别、未知纹章的回退、持剑手遮挡和两段蓄力的独立缩放。把 base-LapplandQA.log 和 checks/attack-pixels.tsv 保留在输出目录，运行 `node check-reach.cjs <输出目录> --table` 复核。
 
 [CrestProbe.cs](CrestProbe.cs) 覆盖新轨道的双向渲染、狂怒开关、旋转中心、长针、飞刃独立移动和施法中断。使用 `node check-crests.cjs <输出目录> --table` 比较 808 组画面、550 个双向剑尖样本和 380 次旋转采样。探针测量的是独立测试对象上的几何与显示，没有模拟敌人或伤害。
 
-[WeaponProbe.cs](WeaponProbe.cs) 和 [check-weapons.cjs](check-weapons.cjs) 复核新增的 498 个姿势。使用 `node check-weapons.cjs <输出目录> --table` 比较 996 组双向画面和其中 606 个剑尖样本，检查 28 组同帧判定切换、松开后复位、女巫无名帧与收割者回退。蓄力攻击在测试对象上额外模拟 1.07 倍伸展，用于确认读取活动子物体的逻辑。这个数字不代表游戏内的长针倍率。
+[WeaponProbe.cs](WeaponProbe.cs) 和 [check-weapons.cjs](check-weapons.cjs) 复核新增的 498 个姿势。使用 `node check-weapons.cjs <输出目录> --table` 比较 996 组双向画面和其中 606 个剑尖样本，检查 28 组同帧判定切换、松开后复位、女巫无名帧与未知纹章回退。蓄力攻击在测试对象上额外模拟 1.07 倍伸展，用于确认读取活动子物体的逻辑。这个数字不代表游戏内的长针倍率。
 
-验证环境为游戏 1.1.33404、Stitchwork 0.9.2。隔离测试不会进入存档。需要玩家实战确认长针切换、移动中断攻击、连击命中时刻、转向及收招观感。收割者有旧贴图版人工实战记录。猎人和漫游者在 v0.6.1 获得玩家初测反馈，未发现明显距离问题。野兽、萨满和本版新增三个纹章的实战效果仍待玩家确认。
+[ReaperProbe.cs](ReaperProbe.cs) 用隔离的攻击物体播放原生刀光，按实际渲染后的网格三角形取剑尖和握点，在独立图层查找相邻的可见刀光像素。运行 `node check-reaper.cjs <输出目录> --table` 对照普通与长针、左右朝向、空地姿势、人物与刀光错开部分帧的样本。仅统计主刀光出现的时段。
+
+本次隔离回放中，122 个姿势双向共 244 组，未见裁切或卸掉长针后的残留。9 种攻击共采样 900 次，其中 360 次刻意让角色时钟和刀光错开。按每个游戏单位 64 像素取样，剑尖到最近可见刀光像素的最大距离为 1 像素，出现在冲刺上挑。两段普攻和上劈的所有采样都落在刀光内。这里测量的是可见特效的覆盖范围，不能据此推断命中边界或命中时间。
+
+验证环境为游戏 1.1.33404、Stitchwork 0.9.2。隔离测试不会进入存档。需要玩家实战确认长针切换、移动中断攻击、连击命中时刻、转向及收招观感。收割者有旧贴图版人工实战记录。猎人和漫游者在 v0.6.1 获得玩家初测反馈，未发现明显距离问题。收割者实时版的实战手感仍待确认。

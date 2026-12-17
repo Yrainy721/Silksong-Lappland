@@ -81,7 +81,7 @@ public sealed partial class LapplandQA600 {
         }
         var roots=new Dictionary<int,HeroController.ConfigGroup>{
             {6,FakeGroup("Toolmaster")},{7,FakeGroup("Witch")},{8,FakeGroup("Seafarer")}};
-        var reaper=FakeGroup("Scythe");
+        var unknown=FakeGroup("Unknown");
         var targets=new Dictionary<string,Target>();
         foreach(var row in rows){
             string key=row[0]+"/"+row[4];
@@ -119,7 +119,7 @@ public sealed partial class LapplandQA600 {
             for(int side=0;side<2;side++){
                 bool flip=side==1;
                 Set(clip,i,flip);
-                Check(!live.Draw(sprite,mr,clip,i,0,air,reaper)&&!mr.forceRenderingOff,"Reaper collision "+key);
+                Check(!live.Draw(sprite,mr,clip,i,0,air,unknown)&&!mr.forceRenderingOff,"Unknown crest collision "+key);
                 if(target!=null)target.Enable(side==1);
                 Check(live.Draw(sprite,mr,clip,i,0,air,group),"weapon "+key);
                 Check(mr.forceRenderingOff&&live.LiveLayer.enabled,"source visible "+key);
@@ -216,6 +216,6 @@ public sealed partial class LapplandQA600 {
         anim.Stop();anim.Library=knight;
         live.Draw(sprite,mr,null,-1,0);
         foreach(var g in roots.Values)Destroy(g.ActiveRoot);
-        Destroy(reaper.ActiveRoot);
+        Destroy(unknown.ActiveRoot);
     }
 }

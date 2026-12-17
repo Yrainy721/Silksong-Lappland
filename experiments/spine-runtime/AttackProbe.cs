@@ -84,7 +84,7 @@ public sealed partial class LapplandQA600 {
         var dagger=libs.FirstOrDefault(x=>x&&x.name=="Hornet CrestWeapon Dagger Anim"&&x.clips!=null&&x.clips.Any(c=>c!=null&&c.name=="Wanderer Dash Attack"));
         var reaper=libs.FirstOrDefault(x=>x&&x.name=="Hornet CrestWeapon Scythe Anim"&&x.clips!=null&&x.clips.Any(c=>c!=null&&c.name=="UpSlash"));
         Check(dagger&&reaper,"crest libraries not loaded");
-        var hunter=FakeGroup("Default");var wander=FakeGroup("Wanderer");var scythe=FakeGroup("Scythe");
+        var hunter=FakeGroup("Default");var wander=FakeGroup("Wanderer");var scythe=FakeGroup("Scythe");var unknown=FakeGroup("Unknown");
         var rows=File.ReadAllLines(Path.Combine(results,@"..\strikes.tsv")).Select(r=>r.Split('\t')).ToArray();
         var sources=new Dictionary<string,GameObject>();
         foreach(var row in rows){
@@ -115,7 +115,7 @@ public sealed partial class LapplandQA600 {
                 bool flip=side==1;
                 Set(c,i,flip);
                 fixture.transform.localScale=ordinary;
-                Check(!live.Draw(sprite,mr,c,i,0,air,scythe)&&!mr.forceRenderingOff,"Scythe alias accepted");
+                Check(!live.Draw(sprite,mr,c,i,0,air,unknown)&&!mr.forceRenderingOff,"Unknown crest accepted");
                 spare++;
                 if(!live.Draw(sprite,mr,c,i,0,air,group)){
                     if(missing++<18)Note("No attack "+key+" found "+sprite.CurrentSprite.name+" id "+sprite.spriteId);
@@ -154,7 +154,7 @@ public sealed partial class LapplandQA600 {
         foreach(var c in reaper.clips.Where(x=>x!=null&&x.frames!=null&&rows.Any(r=>r[1]==x.name))){
             for(int i=0;i<c.frames.Length;i++){
                 Set(c,i,false);
-                Check(!live.Draw(sprite,mr,c,i,.4f,false,scythe)&&!mr.forceRenderingOff&&!live.LiveLayer.enabled,"real reaper frame "+c.name);
+                Check(live.Draw(sprite,mr,c,i,.4f,false,scythe)&&mr.forceRenderingOff&&live.LiveLayer.enabled,"real reaper frame "+c.name);
                 reaperFrames++;
             }
         }
@@ -177,10 +177,10 @@ public sealed partial class LapplandQA600 {
                 clock++;
             }
         }
-        VerifyChargeAndSwitch(knight,hunter,scythe);
-        Note("Crest clocks "+clock+" untouched Reaper frames "+reaperFrames);
+        VerifyChargeAndSwitch(knight,hunter,unknown);
+        Note("Crest clocks "+clock+" matched Reaper frames "+reaperFrames);
         anim.Stop();anim.Library=knight;
         live.Draw(sprite,mr,null,-1,0);
-        Destroy(hunter.ActiveRoot);Destroy(wander.ActiveRoot);Destroy(scythe.ActiveRoot);
+        Destroy(hunter.ActiveRoot);Destroy(wander.ActiveRoot);Destroy(scythe.ActiveRoot);Destroy(unknown.ActiveRoot);
     }
 }

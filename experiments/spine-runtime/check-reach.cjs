@@ -74,9 +74,9 @@ assert.equal(expected.size,0);
 assert(converted.includes('Two independent charged colliders and release OK'));
 assert(converted.includes('TEST Finished')&&!converted.includes('TEST Fail'));
 assert(converted.includes('Attacks '+samples.length+' missed 0 extended '+changed+' fixed '+held+' guarded '+samples.length));
-const matched=converted.match(/Crest clocks (\d+) untouched Reaper frames (\d+)/);
+const matched=converted.match(/Crest clocks (\d+) matched Reaper frames (\d+)/);
 assert(matched&&Number(matched[1])>300&&Number(matched[2])>=47);
 console.log({tracks:data.attackClips,poses:traces.length,samples:samples.length,changed,held,
   damageContours:summary.length,maxGap,minimumHandVisibility:Math.min(...traces.map(t=>t.visible)),
-  timedUpdates:Number(matched[1]),untouchedReaper:Number(matched[2])});
+  timedUpdates:Number(matched[1]),matchedReaper:Number(matched[2])});
 if(process.argv.includes('--table'))console.table(summary);
