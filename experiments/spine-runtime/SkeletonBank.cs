@@ -1,0 +1,160 @@
+// Minimal, project-specific Spine pose player. No UnityEditor or game assets.
+// Local rotation + position, a parent hierarchy, weighted attachment influences
+// and per-key deformation. The existing exporter solves animation constraints.
+using System;
+using System.IO;
+using System.Text;
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace Lappland.Live {
+    internal struct Transform2 {
+        public float x,y,c,s;
+    }
+    internal struct Key {
+        public float x,y,a,dx,dy,da;
+    }
+    internal struct Bind {
+        public int bone;
+        public float weight,x,y,dx,dy;
+    }
+    internal sealed class Segment {
+        public Key[] keys;
+        public float orientation;
+        public Vector2[] uv;
+        public Color32[] ink;
+        public int[] indices, flipped;
+        public byte[] count;
+        public Bind[] binds;
+
+        public Segment(BinaryReader r,int joints) {
+            keys=new Key[joints];
+            for(int i=0;i<joints;i++){
+                keys[i]=new Key{x=r.ReadSingle(),y=r.ReadSingle(),a=r.ReadSingle(),
+                    dx=r.ReadSingle(),dy=r.ReadSingle(),da=r.ReadSingle()};
+            }
+            orientation=r.ReadByte()==0 ? 1f : -1f;
+            int n=r.ReadUInt16(),influences=r.ReadUInt16(),tri=r.ReadUInt16();
+            if(n==0||n>2048||influences<n||influences>n*4||tri%3!=0||tri>12000)
+                throw new InvalidDataException("Mesh size");
+            uv=new Vector2[n];ink=new Color32[n];count=new byte[n];
+            indices=new int[tri];flipped=new int[tri];binds=new Bind[influences];
+            for(int i=0;i<tri;i++){
+                int v=r.ReadUInt16();
+                if(v>=n)throw new InvalidDataException("Triangle index");
+                indices[i]=v;
+                flipped[i%3==0?i:(i%3==1?i+1:i-1)]=v;
+            }
+            int slot=0;
+            for(int i=0;i<n;i++){
+                uv[i]=new Vector2(r.ReadSingle(),r.ReadSingle());
+                ink[i]=new Color32(r.ReadByte(),r.ReadByte(),r.ReadByte(),r.ReadByte());
+                count[i]=r.ReadByte();
+                if(count[i]<1||count[i]>4)throw new InvalidDataException("Weights");
+                float sum=0;
+                for(int j=0;j<count[i];j++){
+                    int b=r.ReadByte();
+                    if(b>=joints)throw new InvalidDataException("Bone index");
+                    float w=r.ReadSingle();sum+=w;
+                    if(slot>=influences)throw new InvalidDataException("Weight count");
+                    binds[slot++]=new Bind{bone=b,weight=w,x=r.ReadSingle(),y=r.ReadSingle(),
+                        dx=r.ReadSingle(),dy=r.ReadSingle()};
+                }
+                if(!(Math.Abs(sum-1f)<.001f))throw new InvalidDataException("Weight sum");
+            }
+            if(slot!=influences)throw new InvalidDataException("Missing weight");
+        }
+
+        public void Skin(float t,int[] parents,Transform2[] pose,Vector3[] mesh,float sx,float sy) {
+            for(int i=0;i<pose.Length;i++){
+                Key k=keys[i];
+                float a=k.a+t*k.da,ca=Mathf.Cos(a),sa=Mathf.Sin(a);
+                float x=k.x+t*k.dx,y=k.y+t*k.dy;
+                if(i==0)pose[i]=new Transform2{x=x,y=y,c=ca,s=sa};
+                else {
+                    Transform2 p=pose[parents[i]];
+                    pose[i]=new Transform2{
+                        x=p.x+p.c*x-p.s*y,y=p.y+p.s*x+p.c*y,
+                        c=p.c*ca-p.s*sa,s=p.s*ca+p.c*sa};
+                }
+            }
+            float scaleX=-orientation*sx/64f, scaleY=-sy/64f;
+            int pos=0;
+            for(int i=0;i<count.Length;i++){
+                float px=0f,py=0f;
+                int end=pos+count[i];
+                for(;pos<end;pos++){
+                    Bind v=binds[pos];
+                    Transform2 b=pose[v.bone];
+                    float x=v.x+t*v.dx,y=v.y+t*v.dy;
+                    px+=v.weight*(b.x+b.c*x-b.s*y);
+                    py+=v.weight*(b.y+b.s*x+b.c*y);
+                }
+                mesh[i]=new Vector3(px*scaleX,py*scaleY,0f);
+            }
+        }
+    }
+    internal sealed class Slot {
+        public string name;
+        public Segment[] variants=new Segment[5]; // ordinary, three sprint exits, airborne variant
+    }
+    internal sealed class SkeletonBank {
+        public readonly Dictionary<string,Slot[]> clips=new Dictionary<string,Slot[]>(StringComparer.Ordinal);
+        public int[] parents;
+        public Transform2[] bones;
+        public Vector3[] positions,normals;
+        public Color32[] colors;
+        public Texture2D atlas;
+        public int frameCount;
+        static string Text(BinaryReader r) {
+            return Encoding.UTF8.GetString(r.ReadBytes(r.ReadUInt16()));
+        }
+        public void Read(){
+            byte[] png;
+            int capacity=0;
+            using(var stream=typeof(SkeletonBank).Assembly.GetManifestResourceStream("LapplandDefault.lsr"))
+            using(var r=new BinaryReader(stream)){
+                if(r.ReadUInt32()!=0x3253524c)throw new InvalidDataException("File format");
+                int length=r.ReadInt32();
+                if(length<8||length>16000000)throw new InvalidDataException("Texture");
+                png=r.ReadBytes(length);
+                int n=r.ReadUInt16();
+                if(n!=73)throw new InvalidDataException("Default skeleton");
+                parents=new int[n];bones=new Transform2[n];
+                for(int i=0;i<n;i++){
+                    parents[i]=r.ReadUInt16()-1;
+                    if(parents[i]>=i||parents[i]<-1||(i>0&&parents[i]<0))throw new InvalidDataException("Hierarchy");
+                    Text(r);
+                }
+                int num=r.ReadUInt16();
+                for(int j=0;j<num;j++){
+                    string name=Text(r);
+                    Slot[] track=new Slot[r.ReadUInt16()];
+                    clips.Add(name,track);
+                    frameCount+=track.Length;
+                    for(int f=0;f<track.Length;f++){
+                        Slot cell=new Slot{name=Text(r)};
+                        track[f]=cell;
+                        int count=r.ReadByte();
+                        for(int k=0;k<count;k++){
+                            int id=r.ReadByte();
+                            if(id>=cell.variants.Length||cell.variants[id]!=null)throw new InvalidDataException("Duplicate variant");
+                            Segment seg=new Segment(r,n);
+                            cell.variants[id]=seg;
+                            capacity=Math.Max(capacity,seg.uv.Length);
+                        }
+                        if(cell.variants[0]==null)throw new InvalidDataException(name+" missing pose");
+                    }
+                }
+                if(stream.Position!=stream.Length||capacity<1)throw new InvalidDataException("Rig length");
+            }
+            positions=new Vector3[capacity];normals=new Vector3[capacity];colors=new Color32[capacity];
+            for(int i=0;i<capacity;i++)normals[i]=Vector3.back;
+            atlas=new Texture2D(2,2,TextureFormat.RGBA32,false);
+            atlas.name="Lappland 3.5.51 default rig";
+            atlas.wrapMode=TextureWrapMode.Clamp;atlas.filterMode=FilterMode.Bilinear;
+            atlas.hideFlags=HideFlags.HideAndDontSave;
+            if(!ImageConversion.LoadImage(atlas,png,true))throw new InvalidDataException("Rig page");
+        }
+    }
+}
