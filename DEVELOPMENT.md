@@ -1,5 +1,7 @@
 # 维护与构建
 
+[特殊场景排查](docs/known-issues.md) · [动作入口](scripts/README.md) · [插件分工](runtime/README.md) · [回归测试](tests/README.md)
+
 [项目复盘](skills/silksong-motion/references/experience.md)记录了双剑的握点、图层、收割者出招顺序以及每项测试能证明什么。玩家请直接使用 [Release 安装包](https://github.com/Yrainy721/Silksong-Lappland/releases/tag/v0.5.11)。
 
 ## 可独立运行的检查
