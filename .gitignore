@@ -1,0 +1,12 @@
+/output/
+/inputs/
+/data/
+/tmp/
+/node_modules/
+.venv/
+__pycache__/
+*.pyc
+*.dll
+*.log
+*.zip
+.env*

@@ -54,3 +54,11 @@
 反馈问题时，请写明游戏与模组版本、所用服装、场景和触发顺序。如能附上问题前后几秒的录像，会更容易定位。
 
 非官方同人模组。角色与原作相关权利归各自权利人所有。
+
+## 项目经验与开发
+
+- [双剑握持、刀光对齐和动作排错复盘](skills/silksong-motion/references/experience.md)
+- [运行时插件编译、源码范围和安装包校验](DEVELOPMENT.md)
+- [Codex 技能](skills/silksong-motion/SKILL.md) · [单独下载技能包](https://github.com/Yrainy721/Silksong-Lappland/releases/download/v0.5.11/silksong-motion.zip)
+
+技能包供开发和排错使用，游玩只需安装模组。源码不含游戏、原始角色素材和历次构建数据。
