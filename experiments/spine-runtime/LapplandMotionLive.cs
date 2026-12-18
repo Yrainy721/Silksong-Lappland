@@ -7,7 +7,7 @@ using UnityEngine;
 using UnityEngine.InputSystem;
 using Lappland.Live;
 
-[BepInPlugin("local.lappland.motionlive","Lappland Motion Live","0.6.4")]
+[BepInPlugin("local.lappland.motionlive","Lappland Motion Live","0.6.5")]
 [BepInDependency("Stitchwork")]
 [DefaultExecutionOrder(31580)]
 public sealed class LapplandMotionLive : BaseUnityPlugin {
@@ -18,6 +18,9 @@ public sealed class LapplandMotionLive : BaseUnityPlugin {
     Func<IReadOnlyList<string>> paths;
     IReadOnlyList<string> previous;
     bool eligible,failed,muted,shown,announced;
+    string packFile;
+    PackAir packAir;
+    bool packError;
     int main;
     Mesh geometry;
     MeshRenderer layer,hidden;
@@ -38,7 +41,12 @@ public sealed class LapplandMotionLive : BaseUnityPlugin {
     public bool Ready {get{return bank!=null&&bank.atlas&&eligible&&!failed;}}
     public bool LiveEnabled {
         get{return !muted;}
-        set{muted=!value;if(muted)Hide();}
+        set{
+            if(value==!muted)return;
+            muted=!value;
+            if(muted)Hide();
+            else DropPackAir();
+        }
     }
     void Awake(){
         Instance=this;
@@ -48,29 +56,59 @@ public sealed class LapplandMotionLive : BaseUnityPlugin {
             var t=Type.GetType("Stitchwork.Packs.PackManager, Stitchwork",true);
             paths=(Func<IReadOnlyList<string>>)Delegate.CreateDelegate(typeof(Func<IReadOnlyList<string>>),
                 t.GetProperty("ActivePackPaths",BindingFlags.Public|BindingFlags.Static).GetGetMethod());
-            Logger.LogInfo("Default outfit, eight live crests ready. F8 toggles the live layer.");
+            Logger.LogInfo("Eight live crests available. F8 switches to the sprite pack.");
         }catch(Exception e){Fail(e);}
     }
     void Select(){
         var active=paths();
         if(object.ReferenceEquals(previous,active))return;
         previous=active;
-        Hide();
-        eligible=false;
-        int ours=0;
-        if(active==null)return;
-        for(int i=0;i<active.Count;i++){
+        Hide();DropPackAir();
+        string root=null;
+        eligible=false;packFile=null;packError=false;
+        if(active!=null)for(int i=0;i<active.Count;i++){
+            if(String.IsNullOrEmpty(active[i]))continue;
             string p=active[i].TrimEnd('/','\\');
-            if(!p.EndsWith("Stitchwork",StringComparison.OrdinalIgnoreCase))continue;
+            if(!String.Equals(Path.GetFileName(p),"Stitchwork",StringComparison.OrdinalIgnoreCase))continue;
             string slug=Path.GetFileName(Path.GetDirectoryName(p));
             if(slug!="Lappland_ElegantOmen"&&slug!="Lappland_Default")continue;
-            ours++;eligible=slug=="Lappland_Default";
+            if(root!=null){root=null;eligible=false;break;}
+            root=p;eligible=slug=="Lappland_Default";
         }
-        eligible=eligible&&ours==1;
-        if(eligible&&bank==null){
+        if(root!=null){
+            // Old installations may still load the original selector. Never
+            // let two components write the player's material property block.
+            if(BepInEx.Bootstrap.Chainloader.PluginInfos.ContainsKey("local.lappland.air"))
+                Logger.LogWarning("External Lappland Air detected. Skipping built-in sprite variants.");
+            else packFile=Path.Combine(root,"LapplandAir-052.bin");
+        }
+        if(!eligible){ReleaseRig();return;}
+        if(!failed&&bank==null){
             bank=new SkeletonBank();
             bank.Read();
-            Logger.LogInfo("Motion bank ready: "+bank.clips.Count+" movement + "+bank.hunter.Count+" Hunter + "+bank.wanderer.Count+" Wanderer + "+bank.ExtraCount+" Beast/Shaman + "+bank.WeaponCount+" Architect/Witch/Seafarer + "+bank.ReaperCount+" Reaper / "+bank.frameCount+" frames / "+(bank.bones.Length-1)+" bones");
+            Logger.LogInfo("Motion bank ready: "+bank.clips.Count+" Knight + "+bank.cloakless.Count+" cloakless + "+bank.hunter.Count+" Hunter + "+bank.wanderer.Count+" Wanderer + "+bank.ExtraCount+" Beast/Shaman + "+bank.WeaponCount+" Architect/Witch/Seafarer + "+bank.ReaperCount+" Reaper / "+bank.frameCount+" frames / "+(bank.bones.Length-1)+" bones");
+        }
+    }
+    void DropPackAir(){
+        if(packAir!=null)packAir.Dispose();
+        packAir=null;
+    }
+    public int PackTextureCount {get{return packAir==null?0:packAir.Count;}}
+    // Only the sprite branch may use the old air poses. A fault here
+    // leaves both the ordinary Stitchwork outfit and the rig available.
+    public bool DrawPackAir(tk2dSprite sprite,MeshRenderer mesh,bool airborne){
+        if((Ready&&!muted)||packFile==null||packError||!airborne||!sprite||!mesh||
+           !mesh.enabled||mesh.forceRenderingOff||!mesh.gameObject.activeInHierarchy){
+            if(packAir!=null)packAir.Reset();
+            return false;
+        }
+        try{
+            if(packAir==null)packAir=new PackAir(packFile);
+            return packAir.Draw(sprite,mesh);
+        }catch(Exception e){
+            DropPackAir();packError=true;
+            Logger.LogWarning("Sprite air variants unavailable: "+e.Message);
+            return false;
         }
     }
     void Hide(){
@@ -78,18 +116,22 @@ public sealed class LapplandMotionLive : BaseUnityPlugin {
         if(shown&&hidden)hidden.forceRenderingOff=false;
         shown=false;hidden=null;last=null;phase=-2;channel=-1;
     }
-    void Release(){
+    void ReleaseRig(){
         Hide();
         if(layer)Destroy(layer.gameObject);
         if(geometry)Destroy(geometry);
         if(bank!=null&&bank.atlas)Destroy(bank.atlas);
-        layer=null;geometry=null;bank=null;uploaded=null;previous=null;
+        layer=null;geometry=null;bank=null;uploaded=null;announced=false;
         hero=null;heroSprite=null;heroMesh=null;attacks.Clear();seenCrests=0;
     }
     void Fail(Exception error){
         failed=true;
-        Release();
+        ReleaseRig();
         Logger.LogError("Keeping the installed sprite pack. "+error);
+    }
+    void Release(){
+        DropPackAir();ReleaseRig();
+        previous=null;eligible=false;packFile=null;
     }
     void OnDisable(){Release();}
     void OnDestroy(){Release();if(Instance==this)Instance=null;}
@@ -155,14 +197,19 @@ public sealed class LapplandMotionLive : BaseUnityPlugin {
            i<0||i>=clip.frames.Length||!(t>=0&&t<=1))return Fallback();
         Slot[] track;
         int crest=0;
-        if(!bank.clips.TryGetValue(clip.name,out track)){
+        var f=clip.frames[i];var def=sprite.CurrentSprite;
+        if(f==null||def==null||sprite.spriteId!=f.spriteId||sprite.Collection!=f.spriteCollection)return Fallback();
+        // Stitchwork can replace the collection with a synthetic single-cell
+        // one. Its display name is not stable. The actual collection object,
+        // slot, ID, frame count and exported address must all agree.
+        bool bare=bank.cloakless.TryGetValue(clip.name,out track)&&track.Length==clip.frames.Length&&
+            String.Equals(def.name,track[i].name,StringComparison.OrdinalIgnoreCase);
+        if(!bare&&!bank.clips.TryGetValue(clip.name,out track)){
             crest=attacks.Identify(equipped,rage);
             if(crest==0||!bank.Find(attacks.TrackGroup(clip.name),clip.name,out track))return Fallback();
         }
         if(track.Length!=clip.frames.Length)return Fallback();
-        var f=clip.frames[i];var def=sprite.CurrentSprite;
         var cell=track[i];
-        if(f==null||def==null||sprite.spriteId!=f.spriteId||sprite.Collection!=f.spriteCollection)return Fallback();
         if(cell.anonymous>=0){
             // Five blank definitions in the seven-slot Witch retaliation.
             // Never intercept an unrelated unnamed sprite, even by ID.
@@ -232,27 +279,38 @@ public sealed class LapplandMotionLive : BaseUnityPlugin {
         if(ClockIndex(clip,tick)!=i)t=t>.5f?0f:1f;
         return Draw(sprite,mesh,clip,i,t,airborne,equipped,rage);
     }
+    void StopFrame(){
+        Hide();
+        if(packAir!=null)packAir.Reset();
+    }
     void LateUpdate(){
-        if(failed)return;
+        if(paths==null)return;
         try{
             Select();
-            if(eligible&&Keyboard.current!=null&&Keyboard.current.f8Key.wasPressedThisFrame){
+            if(Ready&&Keyboard.current!=null&&Keyboard.current.f8Key.wasPressedThisFrame){
                 LiveEnabled=!LiveEnabled;
                 Logger.LogInfo(muted?"Live rig off, original pack active":"Live rig on");
             }
+            bool useRig=Ready&&!muted;
+            if(!useRig&&(packFile==null||packError))return;
             var h=HeroController.UnsafeInstance;
-            if(!Ready||muted||!h||!h.isActiveAndEnabled||!h.AnimCtrl||h.cState==null||
-               h.cState.dead||h.cState.hazardDeath||h.cState.hazardRespawning||h.cState.transitioning||h.cState.swimming){
-                Hide();return;
+            if(!h||!h.isActiveAndEnabled||h.cState==null||h.cState.dead||h.cState.hazardDeath||
+               h.cState.hazardRespawning||h.cState.transitioning||h.cState.swimming){
+                StopFrame();return;
             }
             if(hero!=h||!heroSprite||!heroMesh){
-                Hide();hero=h;heroSprite=h.GetComponent<tk2dSprite>();heroMesh=h.GetComponent<MeshRenderer>();
+                StopFrame();hero=h;heroSprite=h.GetComponent<tk2dSprite>();heroMesh=h.GetComponent<MeshRenderer>();
             }
             var c=h.cState;
             bool inAir=!c.onGround&&!c.wallSliding&&!c.wallClinging&&!c.wallScrambling;
+            if(!useRig){DrawPackAir(heroSprite,heroMesh,inAir);return;}
+            if(!h.AnimCtrl){Hide();return;}
             if(Follow(heroSprite,heroMesh,h.AnimCtrl.animator,inAir,h.CurrentConfigGroup,h.WarriorState.IsInRageMode)&&!announced){
                 announced=true;Logger.LogInfo("Live rig active on "+heroSprite.CurrentSprite.name);
             }
-        }catch(Exception error){Fail(error);}
+        }catch(Exception error){
+            if(failed){Release();paths=null;}
+            Fail(error);
+        }
     }
 }

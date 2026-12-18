@@ -16,7 +16,18 @@ for(const [name,frames] of stats.motions) {
     if(['Harpoon Antic','Harpoon Catch','Harpoon Catch Back'].includes(name))add(name+' [air]',i);
   }
 }
-for(const [name,start] of [['Airborne',0],['Airborne',3],['Airborne',7],['Airborne',9],['Fall',0]]){
+for(const [name,n] of stats.tools||[]){
+  for(let i=0;i<n;i++){add(name,i);add(name+' [air]',i)}
+}
+for(const [name,n] of stats.cloakless||[]){
+  for(let i=0;i<n;i++){
+    add('Cloakless/'+name,i);
+    if(['Slash','SlashAlt','UpSlash'].includes(name))add('Cloakless/'+name+' [air]',i);
+  }
+}
+const exits=[['Airborne',0],['Airborne',3],['Airborne',7],['Airborne',9],['Fall',0]];
+if(stats.cloakless)for(const i of [0,3,7,9])exits.push(['Cloakless/Airborne',i]);
+for(const [name,start] of exits){
   for(let i=0;i<3;i++)add(name+' [exit '+start+']',start+i);
 }
 const samples=expected.size;

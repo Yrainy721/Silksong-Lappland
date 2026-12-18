@@ -8,9 +8,8 @@ using BepInEx;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 
-[BepInPlugin("local.lappland.qa.live","Lappland Live Test","0.6.4")]
+[BepInPlugin("local.lappland.qa.live","Lappland Live Test","0.6.5")]
 [BepInDependency("local.lappland.motionlive")]
-[BepInDependency("local.lappland.air")]
 public sealed partial class LapplandQA600 : BaseUnityPlugin {
     static string Home {get{return Path.GetDirectoryName(Application.dataPath);}}
     static bool Title {get{return SceneManager.GetActiveScene().name=="Menu_Title";}}
@@ -98,54 +97,6 @@ public sealed partial class LapplandQA600 : BaseUnityPlugin {
         live.Draw(sprite,mr,null,-1,0);
         Check(misses==0,"playback misses "+misses);
     }
-    void VerifyAir(tk2dSpriteAnimation lib,StreamWriter writer){
-        var air=Resources.FindObjectsOfTypeAll<LapplandAir>().First(x=>x);
-        int count=0;
-        foreach(string name in new[]{"Harpoon Antic","Harpoon Catch","Harpoon Catch Back"}){
-            var c=lib.clips.First(x=>x!=null&&x.name==name);
-            for(int i=0;i<c.frames.Length;i++)for(int side=0;side<2;side++){
-                live.Draw(sprite,mr,null,-1,0);
-                Set(c,i,side==1);
-                Check(air.Draw(sprite,mr,true),"air variant "+name);
-                var reference=Read();
-                Check(live.Draw(sprite,mr,c,i,0,true),"clawline");
-                var key=Read();
-                Check(live.Draw(sprite,mr,c,i,.5f,true),"clawline middle");
-                writer.WriteLine(name+" [air]\t"+i+"\t"+side+"\t"+Stats(reference,key,Read()));
-                live.LiveEnabled=false;
-                Check(!mr.forceRenderingOff&&!live.LiveLayer.enabled,"toggle visibility");
-                var back=Read();
-                Check(Stats(reference,back,back).Split('\t')[4]=="0","fallback changed");
-                live.LiveEnabled=true;
-                air.Draw(sprite,mr,false);
-                count++;
-            }
-        }
-        Note("Clawline and live toggle "+count+" OK");
-        var sprint=lib.clips.First(x=>x!=null&&x.name=="Sprint Air");
-        count=0;
-        foreach(var name in new[]{"Airborne","Fall"}){
-            var c=lib.clips.First(x=>x!=null&&x.name==name);
-            foreach(var start in name=="Fall"?new[]{0}:new[]{0,3,7,9})for(int side=0;side<2;side++){
-                Set(sprint,0,side==1);
-                air.Draw(sprite,mr,true);
-                Check(live.Draw(sprite,mr,sprint,0,.7f,true),"sprint");
-                for(int n=0;n<3;n++){
-                    Set(c,start+n,side==1);
-                    Check(air.Draw(sprite,mr,true),"air exit "+name+" "+(start+n));
-                    live.LiveLayer.enabled=false;mr.forceRenderingOff=false;
-                    var reference=Read();
-                    Check(live.Draw(sprite,mr,c,start+n,0,true)&&live.ReturnPhase==n,"exit "+n);
-                    var key=Read();
-                    for(int rep=0;rep<2;rep++)Check(live.Draw(sprite,mr,c,start+n,.5f,true)&&live.ReturnPhase==n,"held exit "+n);
-                    writer.WriteLine(name+" [exit "+start+"]\t"+(start+n)+"\t"+side+"\t"+Stats(reference,key,Read()));
-                    count++;
-                }
-                live.Draw(sprite,mr,null,-1,0);air.Draw(sprite,mr,false);
-            }
-        }
-        Note("Sprint returns "+count+" OK");
-    }
     void VerifyClock(tk2dSpriteAnimation lib,string[] names) {
         var anim=rig.AddComponent<tk2dSpriteAnimator>();
         anim.Library=lib;
@@ -194,14 +145,9 @@ public sealed partial class LapplandQA600 : BaseUnityPlugin {
         for(int i=0;i<80;i++)yield return null;
         live=LapplandMotionLive.Instance;
         string packs=Path.Combine(Home,@"BepInEx\config\Stitchwork\packs.txt");
-        if(File.ReadAllLines(packs).Any(x=>x.StartsWith("+")&&x.Contains("Lappland_ElegantOmen"))){
-            Check(live&&!live.Ready&&!live.LiveLayer,"wrong outfit activated");
-            File.WriteAllText(Path.Combine(Home,"Live600.tsv"),"inactive");
-            Note("Other outfit inactive");
-            Note("TEST Finished");
-            yield break;
-        }
-        Check(live&&live.Ready,"not ready");
+        bool boc=File.ReadAllLines(packs).Any(x=>x.StartsWith("+")&&x.Contains("Lappland_ElegantOmen"));
+        if(boc)Check(live&&!live.Ready&&!live.LiveLayer,"wrong outfit activated");
+        else Check(live&&live.Ready,"not ready");
         string file=Path.Combine(Home,"Live600.txt");
         var lines=File.ReadAllLines(file);
         results=lines[0];
@@ -213,9 +159,19 @@ public sealed partial class LapplandQA600 : BaseUnityPlugin {
         cam.cullingMask=1<<28;cam.orthographic=true;cam.orthographicSize=H/128f;cam.allowMSAA=false;cam.allowHDR=false;
         rt=RenderTexture.GetTemporary(W,H,16,RenderTextureFormat.ARGB32);
         tex=new Texture2D(W,H,TextureFormat.RGBA32,false);cam.targetTexture=rt;
+        var bare=Bare();
+        VerifyPack(lib,bare,boc);
+        if(boc){
+            File.WriteAllText(Path.Combine(Home,"Live600.tsv"),"inactive");
+            Note("Other outfit inactive");
+            cam.targetTexture=null;Destroy(cam.gameObject);Destroy(rig);Destroy(tex);RenderTexture.ReleaseTemporary(rt);
+            Note("TEST Finished");yield break;
+        }
+        yield return null;
         int total=0,miss=0;
         using(var writer=new StreamWriter(Path.Combine(Home,"Live600.tsv"))){
             writer.AutoFlush=true;
+            ExtraGround(bare,bareClips,writer);
             foreach(var name in lines.Skip(1)){
                 if(!Title)throw new Exception("Left title");
                 var c=lib.clips.FirstOrDefault(x=>x!=null&&x.name==name);
@@ -247,9 +203,18 @@ public sealed partial class LapplandQA600 : BaseUnityPlugin {
             }
             Note("Summary "+total+" samples, misses "+miss);
             Check(miss==0,"missing poses");
-            VerifyAir(lib,writer);
+            ExtraGround(lib,tools,writer);
+            ExtraAir(lib,hooks.Concat(tools).ToArray(),writer);
+            ExtraAir(bare,bareAir,writer);
+            ExtraExits(lib,writer);
+            ExtraExits(bare,writer);
+            Check(live.PackTextureCount==0,"overlay cache still present");
         }
-        VerifyClock(lib,lines);
+        VerifyClock(lib,lines.Concat(tools).ToArray());
+        var player=rig.GetComponent<tk2dSpriteAnimator>();
+        player.Library=bare;
+        VerifyPlayback(bare,new[]{""}.Concat(bareClips).ToArray(),player);
+        player.Library=lib;
         var reaper=VerifyReaper(lib);
         while(reaper.MoveNext())yield return reaper.Current;
         var attacks=VerifyAttacks(lib);

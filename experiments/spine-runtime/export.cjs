@@ -56,12 +56,22 @@ const selected=new Set([
  'LookUp Windy','LookUpEnd Windy','Idle Rest','Bonked','Bonked Fast',
  'HardLand Greymoor',
 ]);
+// Keep the old 301 tracks byte-stable. Append shared aerial variants and
+// the separate cloakless library after all crest-specific weapons.
+const tools=new Set([
+ 'Parry Stance','Parry Recover','Parry Clash','Parry Dash','Parry Ready',
+ 'NeedleThrow Throwing','NeedleThrow Catch','ToolThrow M','ToolThrow Q','ToolThrowAlt Q','ToolThrow Up'
+]);
+const cloakless=new Set([
+ 'Airborne','Sprint Air','Sprint Air Loop','Sprint Air Short','Air Dash','Shuttlecock',
+ 'Slash','SlashAlt','UpSlash'
+]);
 const clips=v.data.clips.filter(c=>(c.library||'Knight')==='Knight'&&selected.has(c.name));
 const {createCanvas}=from('@napi-rs/canvas');
 const {createHash}=require('node:crypto');
 const {nextIndex}=require('./sample.cjs');
 const hash=data=>createHash('sha256').update(data).digest('hex');
-const dest=path.resolve(process.env.LAPPLAND_LIVE_OUTPUT||path.join(root,'tmp/spine604'),'payload');
+const dest=path.resolve(process.env.LAPPLAND_LIVE_OUTPUT||path.join(root,'tmp/spine605'),'payload');
 const wrap=a=>Math.atan2(Math.sin(a),Math.cos(a));
 const rotate=(x,y,a)=>[x*Math.cos(a)-y*Math.sin(a),x*Math.sin(a)+y*Math.cos(a)];
 function local(b,x,y){return rotate(x-b.x,y-b.y,-b.angle)}
@@ -329,7 +339,7 @@ async function main(){
  assert.equal(selected.size,clips.length);
  const tracks=[];
  Object.assign(stats,{clips:clips.length,frames:0,exits:0,air:0,flipHolds:0,vertices:0,influences:0});
- for(const c of clips){
+ function body(c){
   const slots=c.frames.map((f,i)=>{
    assert((f.index??i)===i);
    const a=v.variants(set,c,i);
@@ -341,8 +351,9 @@ async function main(){
    stats.frames++;
    return {name:(f.sprite||f.id)+'#'+c.name,keys};
   });
-  tracks.push({c,slots});
+  return {c,slots};
  }
+ for(const c of clips)tracks.push(body(c));
  const attacks=require('./reach.cjs').makeAttacks(set,v,frame,dest);
  stats.attackClips=attacks.length;
  stats.attackFrames=attacks.reduce((n,c)=>n+c.slots.length,0);
@@ -364,6 +375,30 @@ async function main(){
  stats.reaperClips=reaper.length;
  stats.reaperFrames=reaper.reduce((n,c)=>n+c.slots.length,0);
  stats.reaperKeys=reaper.flatMap(c=>c.slots).reduce((n,s)=>n+s.keys.size,0);
+ const customs=v.data.clips.filter(c=>(c.library||'Knight')==='Knight'&&tools.has(c.name)).map(body);
+ const bare=v.data.clips.filter(c=>c.library==='Hornet Cloakless Anim'&&cloakless.has(c.name)).map(body);
+ assert.deepEqual(new Set(customs.map(t=>t.c.name)),tools);
+ assert.deepEqual(new Set(bare.map(t=>t.c.name)),cloakless);
+ stats.clips+=customs.length+bare.length;
+ // Stitchwork can synthesize single-frame collections at runtime. A bare
+ // pose is safe to route by full cell address only if no same-length clip
+ // with the same name in another library has that address at this slot.
+ for(const {c,slots} of bare){
+   for(const other of v.data.clips){
+     if(other===c||other.name!==c.name||other.frames.length!==slots.length)continue;
+     for(const [i,f] of other.frames.entries()){
+       const name=((f.sprite||f.id)+'#'+other.name).toLowerCase();
+       assert.notEqual(slots[i].name.toLowerCase(),name,'Ambiguous cloakless slot '+c.name+' '+i);
+     }
+   }
+ }
+ const all=[...tracks,...attacks,...extra,...weapons,...reaper,...customs,...bare];
+ const airAddresses=new Set();
+ for(const entry of all)for(const cell of entry.slots){
+  if(cell.keys.has(3))airAddresses.add(cell.name.toLowerCase());
+  if(!entry.id)for(let phase=0;phase<3;phase++)if(cell.keys.has(phase))
+    airAddresses.add('~'+phase+':'+cell.name.toLowerCase());
+ }
  const atlas=makeAtlas(set.front.tex,stable,prior,previous);
  const first=tracks[0].slots[0].keys.get(-1);
  stats.bones=first.bones.length-1;stats.atlas=[atlas.W,atlas.H];
@@ -371,13 +406,13 @@ async function main(){
  int(atlas.png.length);atlas.png.copy(buf,pos);pos+=atlas.png.length;
  word(first.bones.length);
  for(const b of first.bones){word(b.parent+2);str(b.name)}
- word(tracks.length+attacks.length+extra.length+weapons.length+reaper.length);
- for(const entry of [...tracks,...attacks,...extra,...weapons,...reaper]){
+ word(all.length);
+ for(const entry of all){
   const {c,slots,id:crest,route,profile,charge,ratio}=entry;
   byte(crest||0);
   if(crest){byte(route);profile.scale.forEach(float);profile.pos.forEach(float);charge.forEach(float);byte(profile.long===true?1:0)}
   if(crest>=6)ratio.forEach(float);
-  str(c.name);word(slots.length);
+  str(c.library==='Hornet Cloakless Anim'?'Cloakless/'+c.name:c.name);word(slots.length);
   if(crest===12&&route)scythe.emitGuide(entry,{str,byte,float});
   for(const [i,cell]of slots.entries()){
    str(cell.name);
@@ -399,6 +434,9 @@ async function main(){
  fs.mkdirSync(dest,{recursive:true});
  fs.writeFileSync(path.join(dest,'LapplandDefault.lsr'),payload);
  fs.writeFileSync(path.join(dest,'../export.json'),JSON.stringify({...stats,
+   airAddresses:[...airAddresses].sort(),
+   tools:customs.map(({c,slots})=>[c.name,slots.length,c.fps]),
+   cloakless:bare.map(({c,slots})=>[c.name,slots.length,c.fps]),
    reaper:reaper.map(({id,c,route,ref,slots,ratio,guide,side})=>[id,c.name,route,slots.length,c.fps,c.library||'Knight',
      slots.map(s=>[...s.keys.keys()]),ref,ratio,guide,side]),
    weapons:weapons.map(({id,c,route,ref,slots,ratio})=>[id,c.name,route,slots.length,c.fps,c.library||'Knight',

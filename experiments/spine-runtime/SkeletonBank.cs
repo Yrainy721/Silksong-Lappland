@@ -110,6 +110,7 @@ namespace Lappland.Live {
     }
     internal sealed class SkeletonBank {
         public readonly Dictionary<string,Slot[]> clips=new Dictionary<string,Slot[]>(StringComparer.Ordinal);
+        public readonly Dictionary<string,Slot[]> cloakless=new Dictionary<string,Slot[]>(StringComparer.Ordinal);
         public readonly Dictionary<string,Slot[]> hunter=new Dictionary<string,Slot[]>(StringComparer.Ordinal);
         public readonly Dictionary<string,Slot[]> wanderer=new Dictionary<string,Slot[]>(StringComparer.Ordinal);
         readonly Dictionary<string,Slot[]> beast=new Dictionary<string,Slot[]>(StringComparer.Ordinal);
@@ -192,7 +193,9 @@ namespace Lappland.Live {
                     string name=Text(r);
                     Slot[] track=new Slot[r.ReadUInt16()];
                     var guide=crest==12&&route!=Strike.None?new ReaperGuide(r):null;
-                    Library(crest).Add(name,track);
+                    const string prefix="Cloakless/";
+                    if(crest==0&&name.StartsWith(prefix,StringComparison.Ordinal))cloakless.Add(name.Substring(prefix.Length),track);
+                    else Library(crest).Add(name,track);
                     frameCount+=track.Length;
                     for(int f=0;f<track.Length;f++){
                         Slot cell=new Slot{name=Text(r),index=f,guide=guide,route=route,scale=scale,position=position,
