@@ -8,7 +8,7 @@ using BepInEx;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 
-[BepInPlugin("local.lappland.qa.live","Lappland Live Test","0.6.8")]
+[BepInPlugin("local.lappland.qa.live","Lappland Live Test","0.6.9")]
 [BepInDependency("local.lappland.motionlive")]
 public sealed partial class LapplandQA600 : BaseUnityPlugin {
     static string Home {get{return Path.GetDirectoryName(Application.dataPath);}}
@@ -157,6 +157,9 @@ public sealed partial class LapplandQA600 : BaseUnityPlugin {
         rt=RenderTexture.GetTemporary(W,H,16,RenderTextureFormat.ARGB32);
         tex=new Texture2D(W,H,TextureFormat.RGBA32,false);cam.targetTexture=rt;
         var bare=Bare();
+        if(File.Exists(Path.Combine(results,@"..\six-only.flag"))){
+            VerifySix(lib);Note("TEST Finished");yield break;
+        }
         if(File.Exists(Path.Combine(results,@"..\impact-only.flag"))){
             VerifyImpact(lib);Note("TEST Finished");yield break;
         }
@@ -235,6 +238,8 @@ public sealed partial class LapplandQA600 : BaseUnityPlugin {
         GroundSuite(lib,false);
         yield return null;
         VerifyImpact(lib);
+        yield return null;
+        VerifySix(lib);
         yield return null;
         var reaper=VerifyReaper(lib);
         while(reaper.MoveNext())yield return reaper.Current;

@@ -1,5 +1,5 @@
 'use strict';
-// Usage: node check-single.cjs <spine608> [--plain]. Compare Unity's native
+// Usage: node check-single.cjs <spine609> [--plain]. Compare Unity's native
 // playback with the same bank in a fully registered 0.5.11 reference run.
 const fs=require('node:fs'),p=require('node:path'),assert=require('node:assert/strict');
 const root=p.resolve(process.argv[2]),paged=!process.argv.includes('--plain'),tag=paged?'paged':'base';

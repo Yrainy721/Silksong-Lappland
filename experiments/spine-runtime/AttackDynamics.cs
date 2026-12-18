@@ -15,14 +15,14 @@ namespace Lappland.Live {
             struck=joinStart=openFlight=false;
             joinSpan=joinTime=0f;
         }
-        void StepStrike(bool changed,bool crossed,bool sameCrest,float key,float dt){
+        void StepStrike(string next,bool changed,bool crossed,bool sameCrest,float key,float dt){
             openFlight=false;
             if(!Accents||crossed){ResetStrike();return;}
             if(changed){
                 bool exit=struck&&previousType==Hit;
                 openFlight=exit&&type==Flight;
                 joinStart=exit&&(Ground(type)||type==Burst||(sameCrest&&type==Hit));
-                joinSpan=joinTime=joinStart?(type==Hit?(lastCrest==2?1.12f:1.31f):.096f):0f;
+                joinSpan=joinTime=joinStart?(type==Hit?ComboSpan(next):.096f):0f;
                 joinKey=key;
             }else if(joinTime>0f){
                 joinTime=type==Hit?Mathf.Clamp(joinSpan-(key-joinKey),0f,joinTime):

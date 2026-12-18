@@ -22,7 +22,10 @@ def check(archive, manifest, game):
     with archive.open("rb") as fp:
         if digest(fp) != hashes[0]:
             raise ValueError("SHA-256 mismatch")
-    live = archive.name == "Silksong-Lappland-v0.6.8-Default.zip"
+    live = archive.name in {
+        "Silksong-Lappland-v0.6.8-Default.zip",
+        "Silksong-Lappland-v0.6.9-Default.zip",
+    }
     roots = ["Packs/Lappland_Default/"]
     plugins = ["LapplandTitle", "LapplandLace"]
     required = {"Packs/Lappland_Default/Stitchwork/pack.json"}
@@ -67,7 +70,7 @@ def check(archive, manifest, game):
                         raise ValueError("Installed file mismatch " + key)
             checked += 1
     if live and checked != 666:
-        raise ValueError("Expected 666 mod files in v0.6.8")
+        raise ValueError("Expected 666 mod files in " + archive.name)
     if required:
         raise ValueError("Missing " + ", ".join(sorted(required)))
     print("SHA-256 OK", hashes[0])

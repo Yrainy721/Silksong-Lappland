@@ -5,7 +5,7 @@
 const fs=require('node:fs'),p=require('node:path'),z=require('node:zlib');
 const assert=require('node:assert/strict'),hash=b=>require('node:crypto').createHash('sha256').update(b).digest('hex');
 const dir=p.resolve(process.argv[2]);
-assert.equal(p.basename(dir),'spine608');
+assert.equal(p.basename(dir),'spine609');
 const file=f=>p.join(dir,f),read=f=>fs.readFileSync(file(f),'utf8').replace(/^\uFEFF/,'');
 const leave=new Set(JSON.parse(read('single.json')).leave),observed=new Map();
 const stem='Stitchwork_Shadow_';

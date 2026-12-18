@@ -154,7 +154,7 @@ namespace Lappland.Live {
             turnTime=Mathf.Max(0f,turnTime-dt);
             Sign=target==dir*(orientation<0f?-1:1)?1f:-1f;
             bool crossed=lastDirection!=0&&lastDirection!=target;
-            StepStrike(newClip,crossed,sameCrest,i+t,dt);
+            StepStrike(name,newClip,crossed,sameCrest,i+t,dt);
             entry.Step(crest==0?name:null,i+t,vel.x,dt,crossed,newClip);
             bool loop=name=="Run"||name=="Run Q"||name=="Walk"||name=="Walk Q";
             ground.Advance(newClip,crossed,dt,ground.Pivoting&&entry.Driving,loop&&Mathf.Abs(vel.x)>=.25f);
@@ -333,6 +333,7 @@ namespace Lappland.Live {
                 if(type==Hit){
                     if(lastCrest==12)ReaperBeat(slot+time);
                     else if(lastCrest==2)WandererBeat(slot+time);
+                    else CrestBeat(slot+time);
                 }
             }
             if(ArmedRest.Matches(clip)&&type==Slow)RestPose();

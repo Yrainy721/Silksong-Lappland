@@ -1,9 +1,12 @@
 'use strict';
 // node check-impact.cjs <live output> [--compare]. For a comparison run
-// the same ImpactProbe against the previous DLL and save both TSVs in before/.
+// the same ImpactProbe against v0.6.7.2 and save the three TSVs in before/.
+// --preserve instead checks Reaper and Wanderer against v0.6.8, byte for byte.
 const fs = require('node:fs'), path = require('node:path'), assert = require('node:assert/strict');
 const root = path.resolve(process.argv[2]);
 const compare = process.argv.includes('--compare');
+const preserve = process.argv.includes('--preserve');
+assert(!(compare && preserve),'choose one baseline');
 const ids = [3,4,5,6,7,12,13,22,23,25,28,29,38,15,16,20,31,32,36,40,58];
 const rows = (dir,file) => fs.readFileSync(path.join(root,dir,file+'.tsv'),'utf8').trim().split(/\r?\n/).map(s=>s.split('\t'));
 const length = (a,b) => Math.hypot(a[0]-b[0],a[1]-b[1]);
@@ -11,8 +14,15 @@ const joint = (a,n) => a.slice(15+ids.indexOf(n)*4,19+ids.indexOf(n)*4).map(Numb
 const round = v => Math.round(v*100)/100;
 const peak = table => Math.max(...table.map(a=>Number(a[13])));
 const samples=rows('checks','impact'),joins=rows('checks','impact-joins');
-const left=compare?rows('before','impact'):[],prior=compare?rows('before','impact-joins'):[];
+const left=(compare||preserve)?rows('before','impact'):[],prior=compare?rows('before','impact-joins'):[];
 assert.equal(samples.length,4768);assert.equal(joins.length,512);
+if(preserve){
+    assert.equal(samples.length,left.length);
+    for(const file of ['impact-joins','impact-pairs']){
+        const bytes=dir=>fs.readFileSync(path.join(root,dir,file+'.tsv'));
+        assert(bytes('checks').equals(bytes('before')),file+' changed since v0.6.8');
+    }
+}
 if(compare){
     assert.equal(samples.length,left.length);
     assert.equal(joins.length,prior.length);
@@ -33,12 +43,15 @@ for(const [i,r] of samples.entries()){
     }
     const active=(id==='2'||id==='12')&&route!=='0'&&side<2;
     if(!paths.has(tag))paths.set(tag,{active,shift:0,last:0,changed:0});
-    if(!compare)continue;
+    if(!compare&&!preserve)continue;
     const old=left[i];
     assert.deepEqual(r.slice(0,8),old.slice(0,8),'order '+address);
     assert.equal(hand,old[9],'weapon / hand '+address);
     assert.equal(boot,old[10],'boot '+address);
-    if(!active){
+    // Hunter accents joined this matrix in 0.6.9. Its geometry and
+    // gesture coverage are also checked independently in check-six.cjs.
+    const hunter=id==='1'&&side<2;
+    if(!hunter&&(preserve||!active)){
         assert.deepEqual(r,old,'unexpected change '+address);
         unchanged++;
         continue;
@@ -50,13 +63,13 @@ for(const [i,r] of samples.entries()){
         linkError=Math.max(linkError,error);
         assert(error<.004,'link '+a+' '+address);
     }
-    if(side==='0'){
+    if(side==='0'&&active){
         const q=paths.get(tag),shift=length([x,y],old.slice(13,15));
         q.shift=Math.max(q.shift,shift);q.last=shift;
         maxShift=Math.max(maxShift,shift);
         if(shape!==old[8])q.changed++;
     }
-    if(shape!==old[8])touched++;
+    if(shape!==old[8]&&active)touched++;
 }
 const active=[...paths.entries()].filter(([,q])=>q.active);
 const moves=new Set(active.map(([k])=>k.split('/').slice(0,2).join('/')));
@@ -66,7 +79,7 @@ if(compare){
         assert(q.shift>7&&q.shift<20&&q.changed>4,'accent '+name);
         assert(q.last<.002,'residue '+name);
     }
-    assert.equal(unchanged,3232);
+    assert.equal(unchanged,2592);
 }
 let joinsOff=0;
 const replay=new Set();
@@ -112,5 +125,9 @@ const report={attacks:moves.size,tracks:active.length,samples:samples.length,pat
 if(compare){
     Object.assign(report,{maxWristError:+gripError.toFixed(4),touched,unchanged,maxShift:round(maxShift),maxLinkError:+linkError.toFixed(4),
         previousMaxJoin:round(peak(on(prior))),previousMaxMovementJoin:round(peak(movement(prior)))});
+}
+if(preserve){
+    assert.equal(unchanged,4128);
+    Object.assign(report,{preserved:unchanged,identicalJoins:joins.length,identicalTicks:wrist.length});
 }
 console.log(JSON.stringify(report,null,2));
