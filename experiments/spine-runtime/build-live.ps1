@@ -10,7 +10,7 @@ param(
 $ErrorActionPreference='Stop'
 $game=(Resolve-Path -LiteralPath $GameRoot).Path
 $dev=(Resolve-Path -LiteralPath $DevelopmentRoot).Path
-if(!$OutputRoot){$OutputRoot=Join-Path $dev 'tmp\spine610'}
+if(!$OutputRoot){$OutputRoot=Join-Path $dev 'tmp\spine611'}
 $dest=[IO.Path]::GetFullPath($OutputRoot)
 if($dest -eq $game -or $dest.StartsWith($game+'\',[StringComparison]::OrdinalIgnoreCase)){
     throw 'Build outside the game directory'
@@ -66,7 +66,7 @@ if($WithProbe){
     [IO.File]::WriteAllLines("$checks\extended.tsv",[string[]]$extraClips,[Text.UTF8Encoding]::new($false))
     & node "$PSScriptRoot\fixture.cjs" $dest
     if($LASTEXITCODE){throw 'Test vectors failed'}
-    & $compiler $flags $refs "/out:$checks\LapplandLiveProbe.dll" "/reference:$live" "$PSScriptRoot\LiveProbe.cs" "$PSScriptRoot\AttackProbe.cs" "$PSScriptRoot\ImpactProbe.cs" "$PSScriptRoot\CrestImpactProbe.cs" "$PSScriptRoot\FlowProbe.cs" "$PSScriptRoot\CrestProbe.cs" "$PSScriptRoot\WeaponProbe.cs" "$PSScriptRoot\ReaperProbe.cs" "$PSScriptRoot\PackProbe.cs" "$PSScriptRoot\PackAir.cs" "$PSScriptRoot\DynamicsProbe.cs" "$PSScriptRoot\PageProbe.cs" "$PSScriptRoot\GroundProbe.cs" "$PSScriptRoot\StrideProbe.cs" "$PSScriptRoot\LandingProbe.cs" "$PSScriptRoot\GateProbe.cs" "$PSScriptRoot\BadgeProbe.cs"
+    & $compiler $flags $refs "/out:$checks\LapplandLiveProbe.dll" "/reference:$live" "$PSScriptRoot\LiveProbe.cs" "$PSScriptRoot\AttackProbe.cs" "$PSScriptRoot\ImpactProbe.cs" "$PSScriptRoot\CrestImpactProbe.cs" "$PSScriptRoot\FlowProbe.cs" "$PSScriptRoot\HarpoonProbe.cs" "$PSScriptRoot\CrestProbe.cs" "$PSScriptRoot\WeaponProbe.cs" "$PSScriptRoot\ReaperProbe.cs" "$PSScriptRoot\PackProbe.cs" "$PSScriptRoot\PackAir.cs" "$PSScriptRoot\DynamicsProbe.cs" "$PSScriptRoot\PageProbe.cs" "$PSScriptRoot\GroundProbe.cs" "$PSScriptRoot\StrideProbe.cs" "$PSScriptRoot\LandingProbe.cs" "$PSScriptRoot\GateProbe.cs" "$PSScriptRoot\BadgeProbe.cs"
     if($LASTEXITCODE){throw 'Test probe build failed'}
     Get-FileHash -LiteralPath "$checks\LapplandLiveProbe.dll"
 }

@@ -25,11 +25,12 @@ namespace Lappland.Live {
         ArmFrame prevA,prevB,startA,startB;
         float armClock,armSpan,wakeTurn,wakeVelocity,gripCos,gripSin;
         int finger;
-        bool armReady,guarding,lastGuard;
+        bool armReady,guarding,lastGuard,harpoon;
+        float drawIn;
         float depthA=1f,depthB=1f;
         EdgeProjection farEdge,nearEdge;
         void ResetArms(){
-            armClock=armSpan=wakeTurn=wakeVelocity=0f;armReady=lastGuard=false;
+            armClock=armSpan=wakeTurn=wakeVelocity=0f;armReady=lastGuard=harpoon=false;drawIn=0f;
         }
         static float Bearing(Transform2 b){return Mathf.Atan2(b.s,b.c)*Mathf.Rad2Deg;}
         static Transform2 TurnLink(Transform2 link,float angle){
@@ -75,18 +76,67 @@ namespace Lappland.Live {
                 angle+15f+5f*leap-lift*.52f+8f*tuck-turn*5f);
             depthA=.83f-.29f*tuck;depthB=.97f-.33f*tuck;
         }
+        // Anchor both grips in front of the actor. The bright blade casts
+        // along the line while the dark blade stays below the casting hand.
+        // Use clip time, including the held one-key dash, never wall time.
+        void HarpoonGuard(){
+            float key=slot+time,load=0f,cast,pull;
+            if(clip=="Harpoon Antic"){
+                float release=Ease((key-1.8f)/1.2f);
+                load=Ease(key/1.5f)*(1f-release);
+                cast=.45f*release;pull=0f;
+            }else if(clip=="Harpoon Throw"){
+                cast=.45f+.55f*Ease(key/.75f);
+                pull=Ease((key-1.35f)/1.65f);
+            }else if(clip=="Harpoon Dash"){
+                cast=pull=1f;
+            }else{
+                // Catch Back is already mirrored by the actor.
+                cast=1f-Ease(key/1.8f);
+                pull=1f-Ease(key/1.1f);
+            }
+            // Running and air-dashing carry the blades behind the actor.
+            // Draw the elbows in and turn the blades through depth before
+            // extending. Never interpolate an entire half-turn across the face.
+            float draw=drawIn*(1f-Ease(key/1.6f));
+            float upper=Mathf.Lerp(43f+35f*load-26f*cast-17f*pull,111f,draw);
+            float lower=Mathf.Lerp(-6f-17f*load-4f*cast-5f*pull,2f,draw);
+            float aim=Mathf.Lerp(-15f-15f*load+11f*cast-pull,-6f,draw);
+            ReachGuard(12,23,upper,lower,aim);
+            // In the planted catch the foreshortened upper arm is only
+            // five units long. Clear the chin using the actual solved reach.
+            float floor=pose[6].y+32f*pose[6].s+46f;
+            if(pose[22].y<floor){
+                Vector2 arm=Point(pose[22])-Point(pose[12]);
+                float goal=Mathf.Asin(Mathf.Clamp((floor-pose[12].y)/Mathf.Max(1f,arm.magnitude),-.9f,.9f));
+                float turn=Mathf.Clamp((goal-Mathf.Atan2(arm.y,arm.x))*Mathf.Rad2Deg,0f,44f);
+                ReachGuard(12,23,upper+turn,lower+turn,aim);
+            }
+            float lift=clip=="Harpoon Antic"?Ease((pose[28].y+10f)/12f):0f;
+            ReachGuard(28,25,Mathf.Lerp(101f+7f*load-4f*cast-3f*pull-36f*lift,96f,draw),
+                Mathf.Lerp(68f-7f*load-4f*cast-11f*pull-48f*lift,42f,draw),
+                Mathf.Lerp(15f+8f*load+4f*cast+pull-8f*lift,23f,draw));
+            depthA=Mathf.Lerp(.83f-.10f*load+.12f*cast,.58f,draw);
+            depthB=Mathf.Lerp(.97f-.05f*load-.10f*cast-.08f*pull,.70f,draw);
+        }
         struct ArmArc {public float upper,elbow,wrist,sword;}
         ArmArc swingA,swingB;
         void StepArms(string next,bool changed,bool crossed,float dt){
-            guarding=type==Flight||next=="Double Jump";
+            bool afterHook=harpoon;
+            harpoon=GuardGeometry.IsHarpoon(next);
+            if(changed)drawIn=next=="Harpoon Antic"&&armReady&&!afterHook&&
+                (previousType==Gait||previousType==Burst)?Ease(-Mathf.Min(prevA.blade.c,prevB.blade.c)):0f;
+            guarding=harpoon||type==Flight||next=="Double Jump";
             bool exit=previousType==Hit&&(Core(type)||guarding)&&Accents;
             bool stepOut=(Ground(previousType)&&type==Burst)||(previousType==Burst&&Ground(type));
             bool fromAir=lastGuard&&!guarding&&Core(type);
             bool draw=guarding&&!lastGuard&&(Ground(previousType)||previousType==Burst);
             bool landing=previousType==Land&&type==Gait;
-            if(!armReady||type==Hit||(!guarding&&!Core(type))||(changed&&ground.Mixing)){
+            // A fresh cast must not inherit a reversed dash or a projected
+            // attack blade. On exit, recover from the actual displayed tips.
+            if(harpoon||!armReady||type==Hit||(!guarding&&!Core(type))||(changed&&ground.Mixing)){
                 armSpan=0f;
-            }else if(exit||fromAir||draw||landing||stepOut){
+            }else if(exit||fromAir||draw||landing||stepOut||afterHook){
                 startA=prevA;startB=prevB;
                 swingA=swingB=new ArmArc();
                 if(exit){
@@ -169,7 +219,9 @@ namespace Lappland.Live {
             if(type==0&&!guarding){armReady=false;return false;}
             guard.Locate(seg);
             bool forward=guarding&&seg.guard!=null;
-            if(forward)FlightGuard();
+            if(forward){
+                if(harpoon)HarpoonGuard();else FlightGuard();
+            }
             Bind[] weights=forward?seg.guard:seg.binds;
             float reachA=seg.far.Reach(weights,t),reachB=seg.near.Reach(weights,t);
             if(armSpan>0f&&type!=Hit){

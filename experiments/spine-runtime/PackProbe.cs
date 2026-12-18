@@ -25,7 +25,7 @@ public sealed partial class LapplandQA600 {
     void PrepareReference(){
         string file=Path.Combine(Home,@"Packs\Lappland_Default\Stitchwork\LapplandAir-052.bin");
         if(File.Exists(file))control=new Lappland.Live.PackAir(file);
-        Note(Registered?"Reference: 0.5.11 registered":"Reference: native 0.6.10");
+        Note(Registered?"Reference: 0.5.11 registered":"Reference: native "+live.Info.Metadata.Version);
     }
     void ExtraGround(tk2dSpriteAnimation lib,string[] names,StreamWriter writer){
         foreach(string name in names){

@@ -72,10 +72,17 @@ namespace Lappland.Live {
             }
             return false;
         }
+        // Only the player clawline. NeedleThrow and the crest attack tracks
+        // are independent, even when part of a sprite name is shared.
+        public static bool IsHarpoon(string name){
+            return name=="Harpoon Antic"||name=="Harpoon Throw"||name=="Harpoon Dash"||
+                name=="Harpoon Catch"||name=="Harpoon Catch Back";
+        }
         public void Prepare(Dictionary<string,Slot[]> lib){
-            foreach(string name in new[]{"Airborne","Hop","Fall","Double Jump"}){
-                Slot[] track;
-                if(!lib.TryGetValue(name,out track))continue;
+            foreach(var pair in lib){
+                string name=pair.Key;
+                if(name!="Airborne"&&name!="Hop"&&name!="Fall"&&name!="Double Jump"&&!IsHarpoon(name))continue;
+                var track=pair.Value;
                 foreach(var cell in track)foreach(var seg in cell.variants){
                     if(seg==null)continue;
                     var alt=(Bind[])seg.binds.Clone();

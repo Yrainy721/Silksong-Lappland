@@ -7,7 +7,7 @@ using UnityEngine;
 using UnityEngine.InputSystem;
 using Lappland.Live;
 
-[BepInPlugin("local.lappland.motionlive","Lappland Motion Live","0.6.10")]
+[BepInPlugin("local.lappland.motionlive","Lappland Motion Live","0.6.11")]
 [BepInDependency("Stitchwork")]
 [DefaultExecutionOrder(31580)]
 public sealed partial class LapplandMotionLive : BaseUnityPlugin {
