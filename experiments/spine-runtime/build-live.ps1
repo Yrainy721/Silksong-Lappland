@@ -10,7 +10,7 @@ param(
 $ErrorActionPreference='Stop'
 $game=(Resolve-Path -LiteralPath $GameRoot).Path
 $dev=(Resolve-Path -LiteralPath $DevelopmentRoot).Path
-if(!$OutputRoot){$OutputRoot=Join-Path $dev 'tmp\spine606'}
+if(!$OutputRoot){$OutputRoot=Join-Path $dev 'tmp\spine607'}
 $dest=[IO.Path]::GetFullPath($OutputRoot)
 if($dest -eq $game -or $dest.StartsWith($game+'\',[StringComparison]::OrdinalIgnoreCase)){
     throw 'Build outside the game directory'
@@ -23,7 +23,7 @@ $rig=Join-Path $payload 'LapplandDefault.lsr'
 $compiler="$env:windir\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
 $refs=@(
     'mscorlib','System','System.Core','UnityEngine','UnityEngine.CoreModule',
-    'UnityEngine.AnimationModule','UnityEngine.ImageConversionModule','UnityEngine.Physics2DModule',
+    'UnityEngine.AnimationModule','UnityEngine.UI','UnityEngine.UIModule','UnityEngine.TextRenderingModule','UnityEngine.ImageConversionModule','UnityEngine.Physics2DModule',
     'Unity.InputSystem','UnityEngine.AssetBundleModule','TeamCherry.TK2D',
     'TeamCherry.SharedUtils','Assembly-CSharp','netstandard'
 ) | ForEach-Object {"/reference:$managed\$_.dll"}
@@ -50,7 +50,7 @@ try{
 }
 $stats=Get-Content -LiteralPath "$dest\export.json" -Raw -Encoding UTF8|ConvertFrom-Json
 if((Get-FileHash -LiteralPath $rig).Hash -ne $stats.sha256){throw 'Pose data mismatch'}
-& $compiler $flags $refs "/out:$live" "$PSScriptRoot\SkeletonBank.cs" "$PSScriptRoot\SpinCore.cs" "$PSScriptRoot\ReaperSword.cs" "$PSScriptRoot\AttackSelector.cs" "$PSScriptRoot\MotionDynamics.cs" "$PSScriptRoot\ScenePages.cs" "$PSScriptRoot\LapplandMotionLive.cs"
+& $compiler $flags $refs "/out:$live" "$PSScriptRoot\SkeletonBank.cs" "$PSScriptRoot\SpinCore.cs" "$PSScriptRoot\ReaperSword.cs" "$PSScriptRoot\AttackSelector.cs" "$PSScriptRoot\MotionDynamics.cs" "$PSScriptRoot\GroundTransfer.cs" "$PSScriptRoot\ScenePages.cs" "$PSScriptRoot\RoomTransition.cs" "$PSScriptRoot\MotionBadge.cs" "$PSScriptRoot\LapplandMotionLive.cs"
 if($LASTEXITCODE){throw 'Live build failed'}
 Get-FileHash -LiteralPath $live
 
@@ -66,7 +66,7 @@ if($WithProbe){
     [IO.File]::WriteAllLines("$checks\extended.tsv",[string[]]$extraClips,[Text.UTF8Encoding]::new($false))
     & node "$PSScriptRoot\fixture.cjs" $dest
     if($LASTEXITCODE){throw 'Test vectors failed'}
-    & $compiler $flags $refs "/out:$checks\LapplandLiveProbe.dll" "/reference:$live" "$PSScriptRoot\LiveProbe.cs" "$PSScriptRoot\AttackProbe.cs" "$PSScriptRoot\CrestProbe.cs" "$PSScriptRoot\WeaponProbe.cs" "$PSScriptRoot\ReaperProbe.cs" "$PSScriptRoot\PackProbe.cs" "$PSScriptRoot\PackAir.cs" "$PSScriptRoot\DynamicsProbe.cs" "$PSScriptRoot\PageProbe.cs"
+    & $compiler $flags $refs "/out:$checks\LapplandLiveProbe.dll" "/reference:$live" "$PSScriptRoot\LiveProbe.cs" "$PSScriptRoot\AttackProbe.cs" "$PSScriptRoot\CrestProbe.cs" "$PSScriptRoot\WeaponProbe.cs" "$PSScriptRoot\ReaperProbe.cs" "$PSScriptRoot\PackProbe.cs" "$PSScriptRoot\PackAir.cs" "$PSScriptRoot\DynamicsProbe.cs" "$PSScriptRoot\PageProbe.cs" "$PSScriptRoot\GroundProbe.cs" "$PSScriptRoot\GateProbe.cs" "$PSScriptRoot\BadgeProbe.cs"
     if($LASTEXITCODE){throw 'Test probe build failed'}
     Get-FileHash -LiteralPath "$checks\LapplandLiveProbe.dll"
 }

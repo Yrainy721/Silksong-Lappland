@@ -20,6 +20,7 @@ namespace Lappland.Live {
             internal int id,number;
         }
         readonly Dictionary<string,Dictionary<string,Entry>> clips=new Dictionary<string,Dictionary<string,Entry>>(StringComparer.OrdinalIgnoreCase);
+        readonly Dictionary<string,Entry> doors=new Dictionary<string,Entry>(StringComparer.OrdinalIgnoreCase);
         readonly List<Mapping> assigned=new List<Mapping>(4400);
         readonly string path;
         readonly Action<string> report,warn;
@@ -89,7 +90,14 @@ namespace Lappland.Live {
                        entry.px< -4096||entry.px>4096||entry.py< -4096||entry.py>4096)throw new InvalidDataException("Page geometry");
                     Dictionary<string,Entry> slot;
                     if(!clips.TryGetValue(clip,out slot))clips.Add(clip,slot=new Dictionary<string,Entry>(StringComparer.OrdinalIgnoreCase));
-                    slot.Add(entry.collection+"\t"+entry.sprite,entry);
+                    string address=entry.collection+"\t"+entry.sprite;
+                    slot.Add(address,entry);
+                    // A doorway can briefly lose both its animator and its
+                    // applied collection. Only index the known player doors.
+                    if((entry.collection=="Knight"||entry.collection=="Hornet Cloakless Cln")&&
+                       (clip=="Enter"||clip=="Exit"||clip=="Exit Door To Idle"||clip=="Exit To Idle")){
+                        if(!doors.ContainsKey(address)||clip=="Enter"||clip=="Exit")doors[address]=entry;
+                    }
                 }
                 for(int i=0;i<n;i++){
                     int bytes=r.ReadInt32();
@@ -135,6 +143,20 @@ namespace Lappland.Live {
             }
             sheet.spriteDefinitions=defs;
             report("Shared page load "+pages.Length+" / "+count+" sprites in "+timer.ElapsedMilliseconds+" ms");
+        }
+        // Resolve the exact player address during a scene reload without
+        // writing back to the source collection or any animation fields.
+        internal bool Resolve(tk2dSpriteCollectionData data,tk2dSpriteDefinition visible,string clip,out tk2dSpriteDefinition found){
+            found=null;
+            if(!sheet||data==sheet||!data||fault)return false;
+            string address=data.name+"\t"+visible.name;
+            Dictionary<string,Entry> set;
+            Entry entry;
+            if(String.IsNullOrEmpty(clip)||!clips.TryGetValue(clip,out set)||!set.TryGetValue(address,out entry)){
+                if(!doors.TryGetValue(address,out entry))return false;
+            }
+            found=sheet.spriteDefinitions[entry.number];
+            return found!=null;
         }
         internal void Restore(){
             for(int i=assigned.Count-1;i>=0;i--){

@@ -7,10 +7,10 @@ using UnityEngine;
 using UnityEngine.InputSystem;
 using Lappland.Live;
 
-[BepInPlugin("local.lappland.motionlive","Lappland Motion Live","0.6.6")]
+[BepInPlugin("local.lappland.motionlive","Lappland Motion Live","0.6.7")]
 [BepInDependency("Stitchwork")]
 [DefaultExecutionOrder(31580)]
-public sealed class LapplandMotionLive : BaseUnityPlugin {
+public sealed partial class LapplandMotionLive : BaseUnityPlugin {
     SkeletonBank bank;
     ScenePages scenes;
     public int PageBindings {get{return scenes==null?0:scenes.Count;}}
@@ -39,9 +39,43 @@ public sealed class LapplandMotionLive : BaseUnityPlugin {
     Rigidbody2D body;
     int motionVersion=-1;
     bool dynamics=true;
+    MotionBadge badge;
+    bool badgeError;
+    void DropBadge(){
+        if(badge!=null)badge.Dispose();
+        badge=null;
+    }
+    public void ToggleDynamics(){
+        Dynamics=!Dynamics;
+        Logger.LogInfo(Dynamics?"Motion accents enabled":"Motion accents disabled, rig still active");
+        UpdateBadge(true);
+    }
+    void UpdateBadge(bool changed){
+        if(badgeError)return;
+        try{
+            bool onScreen=false;
+            if(Ready&&!muted&&announced&&hero&&hero.isActiveAndEnabled&&hero.cState!=null&&
+               !hero.cState.dead&&!hero.cState.transitioning&&!hero.cState.hazardDeath&&
+               !hero.cState.hazardRespawning&&!hero.controlReqlinquished&&!across){
+                var cameras=GameCameras.SilentInstance;
+                onScreen=cameras&&cameras.IsHudVisible&&!cameras.IsInCinematic;
+            }
+            if(badge==null||!badge.Alive){
+                if(!changed&&!onScreen)return;
+                DropBadge();
+                badge=new MotionBadge();
+                badge.Create();
+            }
+            if(changed)badge.Notify(dynamics,true);
+            else badge.Tick(dynamics,onScreen);
+        }catch(Exception error){
+            badgeError=true;DropBadge();
+            Logger.LogWarning("F8 status unavailable. "+error);
+        }
+    }
     public bool Dynamics {
         get{return dynamics;}
-        set{if(dynamics==value)return;dynamics=value;if(bank!=null&&bank.motion!=null)bank.motion.Reset();}
+        set{dynamics=value;}
     }
     public Vector2 MotionHead {get{return Ready?new Vector2(bank.motion.CenterX,bank.motion.CenterY):Vector2.zero;}}
     public float MotionTail {get{return Ready?bank.motion.Trail:0;}}
@@ -110,6 +144,7 @@ public sealed class LapplandMotionLive : BaseUnityPlugin {
             bank=new SkeletonBank();
             var timer=System.Diagnostics.Stopwatch.StartNew();
             bank.Read(Path.Combine(Path.GetDirectoryName(Info.Location),"LapplandDefault.lsr"));
+            IndexGate(bank.clips,false);IndexGate(bank.cloakless,true);
             Logger.LogInfo("Rig stream "+timer.ElapsedMilliseconds+" ms");
             Logger.LogInfo("Motion bank ready: "+bank.clips.Count+" Knight + "+bank.cloakless.Count+" cloakless + "+bank.hunter.Count+" Hunter + "+bank.wanderer.Count+" Wanderer + "+bank.ExtraCount+" Beast/Shaman + "+bank.WeaponCount+" Architect/Witch/Seafarer + "+bank.ReaperCount+" Reaper / "+bank.frameCount+" frames / "+(bank.bones.Length-1)+" bones");
         }
@@ -127,6 +162,8 @@ public sealed class LapplandMotionLive : BaseUnityPlugin {
         if(geometry)Destroy(geometry);
         if(bank!=null&&bank.atlas)Destroy(bank.atlas);
         layer=null;geometry=null;bank=null;uploaded=null;announced=false;
+        DropBadge();
+        gate.Clear();gateBare.Clear();across=false;crossingActor=null;
         hero=null;body=null;heroSprite=null;heroMesh=null;attacks.Clear();seenCrests=0;
     }
     void Fail(Exception error){
@@ -186,6 +223,11 @@ public sealed class LapplandMotionLive : BaseUnityPlugin {
             if(reset||change)geometry.SetTriangles(scale.x*scale.y<0f?next.flipped:next.indices,0,false);
             geometry.bounds=new Bounds(Vector3.zero,new Vector3(16f,16f,1f));
         }
+        Tint(next,tint,reset);
+        motionVersion=version;lastReach=reach;lastScale=scale;lastTime=t;uploaded=next;
+    }
+    void Tint(Segment next,Color32 tint,bool reset){
+        int n=next.ink.Length;
         if(reset||tint.r!=lastTint.r||tint.g!=lastTint.g||tint.b!=lastTint.b||tint.a!=lastTint.a){
             for(int i=0;i<n;i++){
                 Color32 c=next.ink[i];
@@ -194,7 +236,7 @@ public sealed class LapplandMotionLive : BaseUnityPlugin {
             }
             geometry.SetColors(bank.colors,0,n);
         }
-        motionVersion=version;lastReach=reach;lastScale=scale;lastTint=tint;lastTime=t;uploaded=next;
+        lastTint=tint;
     }
     // Also used by the isolated title-scene tests. No gameplay writes.
     public bool Draw(tk2dSprite sprite,MeshRenderer mesh,tk2dSpriteAnimationClip clip,int i,float t,bool airborne=false,HeroController.ConfigGroup equipped=null,bool rage=false,Vector2? velocity=null,float facing=1f,float delta=0f) {
@@ -223,6 +265,10 @@ public sealed class LapplandMotionLive : BaseUnityPlugin {
                !String.IsNullOrEmpty(def.name)||sprite.Collection.spriteCollectionName!="Hornet CrestWeapon Whip Cln")
                 return Fallback();
         }else if(!cell.Matches(def.name))return Fallback();
+        return DrawCell(sprite,mesh,clip.name,track,bare,cell,i,crest,t,airborne,velocity,facing,delta);
+    }
+    bool DrawCell(tk2dSprite sprite,MeshRenderer mesh,string name,Slot[] track,bool bare,Slot cell,int i,int crest,
+                  float t,bool airborne,Vector2? velocity,float facing,float delta){
         var mat=mesh.sharedMaterial;
         if(!mat||!mat.HasProperty(main))return Fallback();
         if(shown&&hidden!=mesh)Hide();
@@ -230,11 +276,11 @@ public sealed class LapplandMotionLive : BaseUnityPlugin {
         if(last!=cell){
             // Only a held Air may enter the landing variants. Interrupted
             // casts and ground startups must not inherit a stale hand pose.
-            if(crest==4&&clip.name=="BindCharge Air"){
+            if(crest==4&&name=="BindCharge Air"){
                 channel=i==3?2:(i>=4&&i<7?i-4:-1);
-            }else if(crest!=4||clip.name!="BindCharge Ground Land"||i>=3)channel=-1;
+            }else if(crest!=4||name!="BindCharge Ground Land"||i>=3)channel=-1;
             if(crest!=0)phase=-2;
-            else if(Sprint(clip.name))phase=-1;
+            else if(Sprint(name))phase=-1;
             else if(phase>=-1&&phase<2&&cell.variants[phase+2]!=null)phase++;
             else phase=-2;
             last=cell;
@@ -242,19 +288,23 @@ public sealed class LapplandMotionLive : BaseUnityPlugin {
         int variant=channel>=0&&cell.variants[channel+1]!=null?channel+1:phase<0?0:phase+1;
         Segment seg=airborne&&cell.variants[4]!=null?cell.variants[4]:cell.variants[variant];
         var reach=cell.route==Strike.None?new ReachScale():attacks.Measure(cell,hero&&heroSprite==sprite);
-        var scale=sprite.scale;
+        Vector3 scale=paintedScale=sprite.scale;
         MotionDynamics motion=null;
-        if(dynamics&&velocity.HasValue){
+        if(velocity.HasValue){
             motion=bank.motion;
+            motion.Accents=dynamics;
             float keyTime=t;
-            seg=motion.Travel(bare?bank.cloakless:bank.clips,clip.name,i,track.Length,crest,seg,ref t);
-            scale.x*=motion.Step(clip.name,i,keyTime,crest,phase,velocity.Value,facing,seg.orientation,delta);
+            seg=motion.Travel(bare?bank.cloakless:bank.clips,name,i,track.Length,crest,seg,ref t);
+            scale.x*=motion.Step(name,i,keyTime,crest,phase,velocity.Value,facing,seg.orientation,delta);
         }
         Paint(cell,seg,t,scale,sprite.VertexColor,reach,motion);
         if(crest!=0&&(seenCrests&(1<<crest))==0){
             seenCrests|=1<<crest;
-            Logger.LogInfo("Attack rig active: "+Crests[crest]+" / "+clip.name+" / "+cell.route);
+            Logger.LogInfo("Attack rig active: "+Crests[crest]+" / "+name+" / "+cell.route);
         }
+        return BindLayer(mesh,mat,bank.atlas);
+    }
+    bool BindLayer(MeshRenderer mesh,Material mat,Texture texture){
         layer.gameObject.layer=mesh.gameObject.layer;
         if(layer.sharedMaterial!=mat)layer.sharedMaterial=mat;
         layer.sortingLayerID=mesh.sortingLayerID;
@@ -262,7 +312,7 @@ public sealed class LapplandMotionLive : BaseUnityPlugin {
         // Honor the current damage flash, desaturation and fades. Never write
         // to the source property block or replace its texture reference.
         mesh.GetPropertyBlock(properties);
-        properties.SetTexture(main,bank.atlas);
+        properties.SetTexture(main,texture);
         layer.SetPropertyBlock(properties);
         hidden=mesh;shown=true;
         mesh.forceRenderingOff=true;
@@ -283,9 +333,9 @@ public sealed class LapplandMotionLive : BaseUnityPlugin {
         float fps=animator.ClipFps>0f?animator.ClipFps:clip.fps;
         float raw=animator.ClipTimeSeconds*fps;
         if(!(raw>=0f)||float.IsInfinity(raw))return Fallback();
-        bool drive=hero&&heroSprite==sprite&&body;
-        Vector2? speed=drive?(Vector2?)body.linearVelocity:null;
-        float face=drive&&sprite.transform.localToWorldMatrix.m00*sprite.scale.x>0?-1f:1f;
+        bool drive=hero&&heroSprite==sprite;
+        Vector2? speed=drive?(Vector2?)(body?body.linearVelocity:Vector2.zero):null;
+        float face=drive?Facing(sprite):1f;
         int i=animator.CurrentFrame;
         if(i==clip.frames.Length&&clip.wrapMode==tk2dSpriteAnimationClip.WrapMode.Once)
             return Draw(sprite,mesh,clip,i-1,0,airborne,equipped,rage,speed,face,Time.deltaTime);
@@ -297,20 +347,25 @@ public sealed class LapplandMotionLive : BaseUnityPlugin {
         return Draw(sprite,mesh,clip,i,t,airborne,equipped,rage,speed,face,Time.deltaTime);
     }
     void StopFrame(){
+        across=false;crossingActor=null;
         Hide();
     }
     void LateUpdate(){
         if(paths==null)return;
         try{
             Select();
-            if(Ready&&Keyboard.current!=null&&Keyboard.current.f8Key.wasPressedThisFrame){
-                Dynamics=!Dynamics;
-                Logger.LogInfo(Dynamics?"Motion accents enabled":"Motion accents disabled, rig still active");
-            }
+            if(Ready&&Keyboard.current!=null&&Keyboard.current.f8Key.wasPressedThisFrame)ToggleDynamics();
             if(!Ready||muted)return;
             var h=HeroController.UnsafeInstance;
-            if(!h||!h.isActiveAndEnabled||h.cState==null||h.cState.dead||h.cState.hazardDeath||
-               h.cState.hazardRespawning||h.cState.transitioning||h.cState.swimming){
+            if(!h||h.cState==null){
+                // During an instance handoff retain only a still-visible
+                // outgoing actor. Never move a pose onto the new instance.
+                if(across&&crossingActor&&crossingActor==heroSprite&&SourceVisible(heroSprite,heroMesh)){
+                    Present(heroSprite,heroMesh,null,false,null,false,true,false);return;
+                }
+                StopFrame();return;
+            }
+            if(h.cState.dead||h.cState.hazardDeath||h.cState.hazardRespawning||h.cState.swimming){
                 StopFrame();return;
             }
             if(hero!=h||!heroSprite||!heroMesh){
@@ -319,13 +374,15 @@ public sealed class LapplandMotionLive : BaseUnityPlugin {
             }
             var c=h.cState;
             bool inAir=!c.onGround&&!c.wallSliding&&!c.wallClinging&&!c.wallScrambling;
-            if(!h.AnimCtrl){Hide();return;}
-            if(Follow(heroSprite,heroMesh,h.AnimCtrl.animator,inAir,h.CurrentConfigGroup,h.WarriorState.IsInRageMode)&&!announced){
+            bool transition=c.transitioning||h.transitionState!=GlobalEnums.HeroTransitionState.WAITING_TO_TRANSITION;
+            var controller=h.AnimCtrl;
+            if(Present(heroSprite,heroMesh,controller?controller.animator:null,inAir,h.CurrentConfigGroup,
+                       h.WarriorState.IsInRageMode,transition,h.isActiveAndEnabled)&&!announced){
                 announced=true;Logger.LogInfo("Live rig active on "+heroSprite.CurrentSprite.name);
             }
         }catch(Exception error){
             if(failed){Release();paths=null;}
             Fail(error);
-        }
+        }finally{UpdateBadge(false);}
     }
 }

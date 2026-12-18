@@ -1,13 +1,20 @@
-# 拉普兰德原皮 · 实时骨骼 v0.6.6
+# 拉普兰德原皮 · 实时骨骼 v0.6.7
 
 当前实验分支只交付默认服装。跑跳和八个纹章沿用游戏原有的输入、事件、判定和时钟。**F8 切换动作增强**，两种模式都使用同一副实时骨架。切换只在本次运行生效。
 
 ## 玩家升级
 
 1. 退出游戏，备份配置文件 `BepInEx/config/Stitchwork/packs.txt`。将 `Packs` 中的 `Lappland_Default`、`Lappland_ElegantOmen` 和 `BepInEx/plugins` 中已有的 `LapplandMotionLive`、`LapplandAir`、`LapplandTitle`、`LapplandLace` 整目录移出游戏。BepInEx 也会扫描插件子文件夹。
-2. 将同一个 v0.6.6 安装包的 `Packs` 和 `BepInEx` 合并到游戏根目录。保留 BepInEx、Stitchwork 和其他模组。
+2. 将同一个 v0.6.7 安装包的 `Packs` 和 `BepInEx` 合并到游戏根目录。保留 BepInEx、Stitchwork 和其他模组。
 3. 在 Stitchwork 中启用「拉普兰德 · 默认」。`LapplandMotionLive.dll`、`LapplandDefault.lsr` 和 `LapplandPages.lpa` 必须来自同一个版本，并在 `BepInEx/plugins/LapplandMotionLive` 内并排放置。不要只更新 DLL。
 4. 回退时先退出游戏，把新版专属目录移出，按原位置还原上一套目录及配置。无需更改任何存档。
+
+## v0.6.7 出图、停步与 F8
+
+- [RoomTransition.cs](RoomTransition.cs) 在进出房间时跟随可见的主角。控制器先停下时，按当前精灵保留刚绘制的姿势或找回匹配的骨架帧。正常进出门沿用图集，图集重挂前可按原集合和精灵名还原门口画面。源渲染器被游戏隐藏后，附加层也关闭。
+- [GroundTransfer.cs](GroundTransfer.cs) 从上一帧显示的姿势衔接慢走、跑步、转身和停步。动作途中再次输入会从当前进度接续。手指围绕握柄转动，刀身按转腕角度产生透视缩短。翻面以游戏角色的朝向为准。
+- [MotionBadge.cs](MotionBadge.cs) 首次进入可操作状态显示当前模式。F8 切换时在右上角显示前后状态，约 2.5 秒后缩为「F8 开」或「F8 关」。薄荷绿代表开启，琥珀色代表关闭。标识不拦截输入，常规状态跟随游戏 HUD 显隐。关闭动作增强后，切图和基础移动修复仍然有效。
+- 由 v0.6.6 升级时只变更插件 DLL 与默认包的 `pack.json`。保留相同的骨架和图集，特殊场景范围沿用上一版。
 
 ## 动作表现与加载
 
@@ -105,7 +112,7 @@ node --test "$lab\sample.test.cjs"
 & "$lab\build-live.ps1" -GameRoot $game -DevelopmentRoot $env:SILKSONG_MOTION_ROOT -WithProbe
 ```
 
-默认输出目录为完整工程中的 `tmp/spine606`。核心编译只生成插件和 .lsr。打包还需要项目自有的 0.5.11 基准、隔离场景索引和图集。公开实验源码没有游戏、原始骨骼或个人存档。
+默认输出目录为完整工程中的 `tmp/spine607`。核心编译只生成插件和 .lsr。打包还需要项目自有的 0.5.11 基准、隔离场景索引和图集。公开实验源码没有游戏、原始骨骼或个人存档。
 
 1. 在输出目录的 `baseline/Packs` 放置已校验的默认皮肤，`baseline/plugins` 放置旧版 LapplandLace、LapplandTitle。执行 `node stage.cjs <输出目录> --plain` 生成未合并贴图的对照包。
 2. 在隔离标题副本使用新插件、完整旧版原皮、旧版空中数据文件和测试探针。保存 `checks/index-control.tsv` 和对照帧数据。根据控制组运行 `node pages.cjs <输出目录>`，再执行 `node stage.cjs <输出目录>`。最终安装包的两个根目录在 `paged` 下。不要分发探针、日志、截图、工具或游戏副本。
@@ -113,6 +120,10 @@ node --test "$lab\sample.test.cjs"
 4. [check-pack.cjs](check-pack.cjs) 在此版本仅保留 `--offline` 对旧双皮肤的 287 个空中地址做回归。下面的隔离测试均不进入存档。
 
 ## 验证边界
+
+[GroundProbe.cs](GroundProbe.cs) 用 21 种普通走跑路径测试 30、60、120 帧、两种朝向、不同步态相位及前后错一帧的转向。开关两档分别回放 1,908 组。根据网格的稳定纹理坐标跟踪双剑、手和脚，单独检查翻面次数。以 60 帧为例，普通跑停切换的第一帧，原先轨迹中最大的剑尖位移为 243.5 个渲染像素，修复后小于 1 个。这个数值只反映动作交接瞬间。
+
+[GateProbe.cs](GateProbe.cs) 检查 2,368 次播放更新、258 次暂停和两个朝向的 128 个门口画面，分别覆盖图集挂载、暂时还原、重挂以及控制器暂停。[BadgeProbe.cs](BadgeProbe.cs) 调用与 F8 相同的切换入口，读回右上角提示和收起标识。运行 `node check-transitions.cjs <输出目录>` 汇总这三类测试，若另有 v0.6.6 的 `before/ground-on.tsv` 可加 `--compare`。以上均为隔离场景，未加载玩家进度。
 
 [PageProbe.cs](PageProbe.cs) 对照 2,791 个地址，检查两次撤销及重挂后 4,014 个帧引用、抽样轮廓和颜色。[DynamicsProbe.cs](DynamicsProbe.cs) 回放 108 组动作路径，包括 30、60、120 帧下的两个朝向、同时换向和提前或延后一帧。模拟速度和操作时序不能替代玩家实机按键测试。
 
@@ -128,4 +139,4 @@ node --test "$lab\sample.test.cjs"
 
 本次隔离回放中，122 个姿势双向共 244 组，未见裁切或卸掉长针后的残留。9 种攻击共采样 900 次，其中 360 次刻意让角色时钟和刀光错开。按每个游戏单位 64 像素取样，剑尖到最近可见刀光像素的最大距离为 1 像素，出现在冲刺上挑。两段普攻和上劈的所有采样都落在刀光内。这里测量的是可见特效的覆盖范围，不能据此推断命中边界或命中时间。
 
-验证环境为游戏 1.1.33404、Stitchwork 0.9.2。隔离测试不会进入存档。需要玩家实战确认长针切换、移动中断攻击、连击命中时刻、转向及收招观感。收割者有旧贴图版人工实战记录。猎人和漫游者在 v0.6.1 获得玩家初测反馈，未发现明显距离问题。v0.6.4 收割者实时版已获玩家初测认可。v0.6.5 和 v0.6.6 的新增动作仍需实战确认。
+验证环境为游戏 1.1.33404、Stitchwork 0.9.2。隔离测试不会进入存档。需要玩家实战确认长针切换、移动中断攻击、连击命中时刻、转向及收招观感。收割者有旧贴图版人工实战记录。猎人和漫游者在 v0.6.1 获得玩家初测反馈，未发现明显距离问题。v0.6.4 收割者实时版已获玩家初测认可。v0.6.7 的切图和移动衔接仍需实战确认。

@@ -11,6 +11,8 @@ namespace Lappland.Live {
         const int Gait=1,Brake=2,Flight=3,Hit=4,Land=5,Slow=6,Burst=7;
         const float R=Mathf.Deg2Rad;
         readonly int[] mask;
+        public readonly GroundTransfer ground;
+        public bool Accents=true;
         Transform2[] pose;
         int type,previousType,slot=-1,lastDirection,fromDir;
         bool carryRun,stopFromSprint;
@@ -29,6 +31,7 @@ namespace Lappland.Live {
         public float Trail {get{return sweep;}}
         public int Direction {get{return lastDirection;}}
         public MotionDynamics(int[] parents,string[] names){
+            ground=new GroundTransfer(parents.Length);
             mask=new int[parents.Length];
             // The hilt bones are children of the hip, unlike the fingers.
             // Carry each blade with its corresponding arm as a rigid group.
@@ -60,6 +63,7 @@ namespace Lappland.Live {
             Reset();
         }
         public void Reset(){
+            ground.Reset();
             clip=null;tracked=oldCore=false;slot=-1;type=previousType=0;
             lastDirection=fromDir=0;carryRun=stopFromSprint=false;time=lag=flow=vertical=0;
             flightClock=turnTime=keep=brake=0;gap=window=0;
@@ -94,13 +98,14 @@ namespace Lappland.Live {
         // Use the moving pivot and matching running phase instead. Do not
         // change tk2d, its footsteps, frame count, callback or attack clock.
         public Segment Travel(Dictionary<string,Slot[]> lib,string name,int i,int length,int crest,Segment src,ref float t){
-            if(crest!=0)return src;
+            if(crest!=0)return ground.Choose(lib,name,i,length,src,false,ref t);
             bool entering=clip!=name;
             if(entering){
                 carryRun=keep>0f&&Ground(type)&&name!="TurnToIdle"&&(Pivot(name)||name=="Idle To Run"||name=="Idle To Run Short");
                 stopFromSprint=keep>0f&&name=="Dash To Idle"&&(clip=="Skid End 1"||clip=="Skid End 2"||Running(clip));
             }
             if(stopFromSprint&&i==0)t=t*t*(1.6f-.6f*t);
+            src=ground.Choose(lib,name,i,length,src,!carryRun,ref t);
             if(!carryRun)return src;
             Slot[] alternate;
             if(Pivot(name)&&name!="Sprint Turn"&&lib.TryGetValue("Sprint Turn",out alternate)&&alternate.Length==6){
@@ -135,10 +140,11 @@ namespace Lappland.Live {
             // Follow the gameplay transform exactly once. Never carry the
             // drawn reflection into an attack or a normal turn from idle.
             int target=dir*(orientation<0f?-1:1);
-            if(chain&&pivot)target=dir;
+            if(pivot&&(chain||ground.Pivoting))target=dir;
             turnTime=Mathf.Max(0f,turnTime-dt);
             Sign=target==dir*(orientation<0f?-1:1)?1f:-1f;
             bool crossed=lastDirection!=0&&lastDirection!=target;
+            ground.Advance(newClip,crossed,dt);
             float speed=Mathf.Clamp01(Mathf.Abs(vel.x)/18f);
             float y=Mathf.Clamp(vel.y/17f,-1f,1f);
             if(crossed&&chain){brake=1f;flow*=-.38f;lag*=-.28f;}
@@ -219,7 +225,7 @@ namespace Lappland.Live {
                 float brace=Ease(turnTime/.125f);
                 tilt-=19f*brace;nod+=6f*brace;fling+=5f*brace;
             }
-            if(!active||!oldCore||(previousType==Hit&&type!=Flight))gap=window=0f;
+            if(ground.Mixing||!active||!oldCore||(previousType==Hit&&type!=Flight))gap=window=0f;
             else if(newClip||crossed){
                 window=gap=chain?.118f:type==Land?.074f:.080f;
             }else gap=Mathf.Max(0f,gap-dt);
@@ -260,24 +266,27 @@ namespace Lappland.Live {
                 CenterY=pose[6].y+32*pose[6].s;
                 return;
             }
-            Rotate(Upper,5,tilt);
-            Rotate(Head,6,nod);
-            Rotate(Far,12,fling+stride);
-            Rotate(Near,28,fling-stride+curl);
-            if(type==Flight){
-                Rotate(LeftLeg,15,-fold);
-                Rotate(RightLeg,31,twist);
-                Rotate(ShinL,16,fold*.54f+curl*.33f);
-                Rotate(ShinR,32,-twist*.5f+curl*.56f);
+            if(Accents){
+                Rotate(Upper,5,tilt);
+                Rotate(Head,6,nod);
+                Rotate(Far,12,fling+stride);
+                Rotate(Near,28,fling-stride+curl);
+                if(type==Flight){
+                    Rotate(LeftLeg,15,-fold);
+                    Rotate(RightLeg,31,twist);
+                    Rotate(ShinL,16,fold*.54f+curl*.33f);
+                    Rotate(ShinR,32,-twist*.5f+curl*.56f);
+                }
+                Rotate(BackHair,7,wind*.74f);
+                Rotate(HairTip,60,sweep*.62f);
+                Rotate(Fringe,6,wind*.16f);
+                Rotate(EarL,18,-wind*.53f+shiver);
+                Rotate(EarR,34,-wind*.44f-shiver*.66f);
+                Rotate(Tail,40,sweep*.77f);
+                Rotate(TailTip,57,sweep*.36f+shiver*.35f);
+                Rotate(Coat,5,wind*.63f);
             }
-            Rotate(BackHair,7,wind*.74f);
-            Rotate(HairTip,60,sweep*.62f);
-            Rotate(Fringe,6,wind*.16f);
-            Rotate(EarL,18,-wind*.53f+shiver);
-            Rotate(EarR,34,-wind*.44f-shiver*.66f);
-            Rotate(Tail,40,sweep*.77f);
-            Rotate(TailTip,57,sweep*.36f+shiver*.35f);
-            Rotate(Coat,5,wind*.63f);
+            ground.Solve(pose,Accents);
             Transform2 h=pose[6];
             float x=(h.x+32*h.c)*lastDirection,y=h.y+32*h.s;
             if(type==Hit){
@@ -295,6 +304,7 @@ namespace Lappland.Live {
                 float dx=k*releaseX,dy=k*releaseY;
                 Absorb(dx,dy);x+=dx*lastDirection;y+=dy;
             }
+            ground.Save(pose);
             CenterX=oldNeckX=x;CenterY=oldNeckY=y;oldCore=true;
         }
     }

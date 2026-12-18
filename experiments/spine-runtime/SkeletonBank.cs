@@ -122,6 +122,7 @@ namespace Lappland.Live {
                 }
             }
             if(motion!=null)motion.Apply(pose);
+            var transfer=motion!=null&&motion.ground.Active?motion.ground:null;
             float scaleX=-orientation*sx/64f, scaleY=-sy/64f;
             int pos=0;
             for(int i=0;i<count.Length;i++){
@@ -131,11 +132,13 @@ namespace Lappland.Live {
                     Bind v=binds[pos];
                     Transform2 b=pose[v.bone];
                     float x=v.x+t*v.dx,y=v.y+t*v.dy;
+                    if(transfer!=null&&(v.bone==22||v.bone==23||v.bone==25))transfer.Grip(v.bone,ref x,ref y);
                     px+=v.weight*(b.x+b.c*x-b.s*y);
                     py+=v.weight*(b.y+b.s*x+b.c*y);
                 }
                 mesh[i]=new Vector3(px*scaleX,py*scaleY,0f);
             }
+            if(transfer!=null)transfer.EndSkin();
         }
     }
     internal sealed class Slot {
