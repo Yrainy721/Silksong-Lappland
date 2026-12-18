@@ -34,7 +34,7 @@ namespace Lappland.Live {
                 case "Turn":case "Turn Quick":return Pivot;
                 case "TurnWalk":return WalkPivot;
                 case "TurnToIdle":return EndPivot;
-                default:return 0;
+                default:return ArmedRest.Matches(n)?Stand:0;
             }
         }
         public void Reset(){

@@ -7,7 +7,7 @@ using UnityEngine;
 using UnityEngine.InputSystem;
 using Lappland.Live;
 
-[BepInPlugin("local.lappland.motionlive","Lappland Motion Live","0.6.7.1")]
+[BepInPlugin("local.lappland.motionlive","Lappland Motion Live","0.6.7.2")]
 [BepInDependency("Stitchwork")]
 [DefaultExecutionOrder(31580)]
 public sealed partial class LapplandMotionLive : BaseUnityPlugin {
@@ -253,6 +253,11 @@ public sealed partial class LapplandMotionLive : BaseUnityPlugin {
         bool bare=bank.cloakless.TryGetValue(clip.name,out track)&&track.Length==clip.frames.Length&&
             track[i].Matches(def.name);
         if(!bare&&!bank.clips.TryGetValue(clip.name,out track)){
+            int rest;
+            if(velocity.HasValue&&ArmedRest.Resolve(bank.clips,clip.name,clip.frames.Length,i,
+                f.spriteCollection.spriteCollectionName,def.name,out track,out rest)){
+                return DrawCell(sprite,mesh,clip.name,track,false,track[rest],i,0,t,airborne,velocity,facing,delta);
+            }
             crest=attacks.Identify(equipped,rage);
             if(crest==0||!bank.Find(attacks.TrackGroup(clip.name),clip.name,out track))return Fallback();
         }

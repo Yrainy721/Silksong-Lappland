@@ -8,7 +8,7 @@ using BepInEx;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 
-[BepInPlugin("local.lappland.qa.live","Lappland Live Test","0.6.7.1")]
+[BepInPlugin("local.lappland.qa.live","Lappland Live Test","0.6.7.2")]
 [BepInDependency("local.lappland.motionlive")]
 public sealed partial class LapplandQA600 : BaseUnityPlugin {
     static string Home {get{return Path.GetDirectoryName(Application.dataPath);}}
@@ -157,6 +157,9 @@ public sealed partial class LapplandQA600 : BaseUnityPlugin {
         rt=RenderTexture.GetTemporary(W,H,16,RenderTextureFormat.ARGB32);
         tex=new Texture2D(W,H,TextureFormat.RGBA32,false);cam.targetTexture=rt;
         var bare=Bare();
+        if(File.Exists(Path.Combine(results,@"..\landing-only.flag"))){
+            CheckLanding(lib);CheckStance(lib);CheckLockHandoff(lib);Note("TEST Finished");yield break;
+        }
         if(File.Exists(Path.Combine(results,@"..\stride-only.flag"))){
             VerifyStride(lib);Note("TEST Finished");yield break;
         }
@@ -221,6 +224,7 @@ public sealed partial class LapplandQA600 : BaseUnityPlugin {
         }
         VerifyGates(lib,bare);
         VerifyBadge();
+        CheckLanding(lib);CheckStance(lib);CheckLockHandoff(lib);
         VerifyStride(lib);
         yield return null;
         GroundSuite(lib,true);

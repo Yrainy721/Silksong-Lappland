@@ -13,6 +13,8 @@ namespace Lappland.Live {
         readonly int[] mask;
         public readonly GroundTransfer ground;
         readonly EntryStride entry;
+        readonly LandingTail tail=new LandingTail();
+        float elapsed;
         public bool Accents=true;
         Transform2[] pose;
         int type,previousType,slot=-1,lastDirection,fromDir;
@@ -38,7 +40,7 @@ namespace Lappland.Live {
             // The hilt bones are children of the hip, unlike the fingers.
             // Carry each blade with its corresponding arm as a rigid group.
             if(names.Length!=73||names[3]!="F_Hip"||names[5]!="F_Chest"||names[6]!="F_Head"||
-               names[23]!="F_Weapon_A"||names[25]!="F_Weapon_B"||names[40]!="F_Tail")
+               names[23]!="F_Weapon_A"||names[25]!="F_Weapon_B"||names[40]!="F_Tail"||parents[57]!=40||parents[58]!=57)
                 throw new System.IO.InvalidDataException("Motion joints");
             for(int i=1;i<mask.Length;i++){
                 int bits=mask[parents[i]];
@@ -65,7 +67,7 @@ namespace Lappland.Live {
             Reset();
         }
         public void Reset(){
-            ground.Reset();entry.Reset();
+            ground.Reset();entry.Reset();tail.Reset();elapsed=0f;
             clip=null;tracked=oldCore=false;slot=-1;type=previousType=0;
             lastDirection=fromDir=0;carryRun=stopFromSprint=false;time=lag=flow=vertical=0;
             flightClock=turnTime=keep=brake=0;gap=window=0;
@@ -89,7 +91,7 @@ namespace Lappland.Live {
             if(s=="Dash"||s=="Air Dash"||s=="Sprint Air"||s=="Sprint Air Loop"||s=="Sprint Air Short"||
                s=="Shuttlecock"||s=="Harpoon Dash")return Burst;
             if(s=="Land"||s=="Land Q"||s=="Hop Land"||s=="HardLand"||s=="HardLand Quick")return Land;
-            if(s=="Idle"||s=="Walk"||s=="Walk Q"||s=="Idle Windy"||s=="Walk To Idle")return Slow;
+            if(ArmedRest.Matches(s)||s=="Idle"||s=="Walk"||s=="Walk Q"||s=="Idle Windy"||s=="Walk To Idle")return Slow;
             return 0;
         }
         static bool Ground(int cls){return cls==Gait||cls==Brake||cls==Slow||cls==Land;}
@@ -127,7 +129,7 @@ namespace Lappland.Live {
             if(tracked&&clip==name&&slot==i&&time==t&&fromDir==dir&&lastCrest==crest)return Sign;
             if(dt>.16f||dt<0f||float.IsNaN(dt)||float.IsInfinity(vel.x)||float.IsInfinity(vel.y)||
                float.IsNaN(vel.x)||float.IsNaN(vel.y)){Reset();vel=Vector2.zero;}
-            dt=Mathf.Clamp(dt,0,.05f);
+            dt=Mathf.Clamp(dt,0,.05f);elapsed=dt;
             bool newClip=clip!=name||lastCrest!=crest;
             lastCrest=crest;
             previousType=type;type=Category(name,crest,i);
@@ -268,10 +270,36 @@ namespace Lappland.Live {
                 pose[j].x+=dx*Mathf.Lerp(k,.9f+.1f*k,slide);pose[j].y+=dy*k;
             }
         }
+        void RestPose(){
+            float k=slot+time;
+            if(clip=="Roar To LookUp"){
+                // Hold the guard through the lean, then follow the gaze.
+                float brace=1f-Ease((k-3f)/3f);
+                Rotate(Upper,5,-12f*brace);
+                Rotate(Head,6,6f*brace);
+                Rotate(Far,12,-4f*brace);
+                Rotate(Near,28,3f*brace);
+                return;
+            }
+            float load=clip=="Hurt To Idle"?1f-Ease(k/3f):
+                clip=="Idle Hurt"||clip=="Idle Hurt Windy"?Ease((k+1f)/3f):1f;
+            float lean=10f*load;
+            Rotate(Upper,5,lean);
+            Rotate(Head,6,clip.StartsWith("Hurt Look",StringComparison.Ordinal)?-lean*.65f:lean*.35f);
+            // Rotate the shoulder, hand, grip and blade together. Keep both
+            // points clear of the floor as the chest curls forward.
+            Rotate(Far,12,-lean*1.25f);
+            Rotate(Near,28,-lean*1.08f);
+            for(int j=3;j<pose.Length;j++){
+                if(j==20||j==36)continue;
+                pose[j].y+=load*((j==16||j==32)?2.4f:5.3f);
+            }
+        }
         public void Apply(Transform2[] bones) {
             pose=bones;
             if(type==0){
                 entry.Reset();
+                tail.Apply(pose,clip,elapsed,Version,false,false);
                 oldCore=false;
                 CenterX=(pose[6].x+32*pose[6].c)*lastDirection;
                 CenterY=pose[6].y+32*pose[6].s;
@@ -297,11 +325,12 @@ namespace Lappland.Live {
                 Rotate(TailTip,57,sweep*.36f+shiver*.35f);
                 Rotate(Coat,5,wind*.63f);
             }
+            if(ArmedRest.Matches(clip)&&type==Slow)RestPose();
             ground.Solve(pose,Accents);
             Transform2 h=pose[6];
             float x=(h.x+32*h.c)*lastDirection,y=h.y+32*h.s;
             if(type==Hit){
-                entry.Reset();
+                entry.Reset();tail.Reset();
                 CenterX=oldNeckX=x;CenterY=oldNeckY=y;oldCore=true;
                 return;
             }
@@ -317,6 +346,7 @@ namespace Lappland.Live {
                 Absorb(dx,dy);x+=dx*lastDirection;y+=dy;
             }
             entry.Apply(pose,Ground(type));
+            tail.Apply(pose,clip,elapsed,Version,type==Flight,Ground(type));
             ground.Save(pose);
             CenterX=oldNeckX=x;CenterY=oldNeckY=y;oldCore=true;
         }

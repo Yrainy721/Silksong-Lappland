@@ -1,5 +1,5 @@
 'use strict';
-// Usage: node check-transitions.cjs <spine6071 root> [--compare]
+// Usage: node check-transitions.cjs <spine6072 root> [--compare]
 // Source units are the exported 64 px/game unit, not monitor pixels.
 // The ground report divides out intentional mirroring of the two blades.
 const fs=require('node:fs'),p=require('node:path'),assert=require('node:assert/strict');

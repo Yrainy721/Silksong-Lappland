@@ -49,13 +49,32 @@ public sealed partial class LapplandMotionLive {
     static float Facing(tk2dSprite sprite){
         return sprite.transform.localToWorldMatrix.m00*sprite.scale.x>0?-1f:1f;
     }
+    // During a roar a visible hero can be held on a single tk2d cell.
+    // Only reuse a cell actually owned by that combat clip, never a past
+    // pose, a hidden hero or an unrelated cutscene actor.
+    bool HeldStance(tk2dSprite sprite,MeshRenderer mesh,tk2dSpriteAnimator animator){
+        var c=animator?animator.CurrentClip:null;
+        if(c==null||c.frames==null||!ArmedRest.Matches(c.name))return false;
+        for(int i=0;i<c.frames.Length;i++){
+            var f=c.frames[i];
+            if(f!=null&&f.spriteId==sprite.spriteId&&f.spriteCollection==sprite.Collection)
+                return Draw(sprite,mesh,c,i,0f,false,null,false,Vector2.zero,Facing(sprite),0f);
+        }
+        return false;
+    }
     // Also exercised by the isolated tests with a real tk2d animator.
     public bool Present(tk2dSprite sprite,MeshRenderer mesh,tk2dSpriteAnimator animator,bool inAir,
                         HeroController.ConfigGroup config,bool rage,bool transition,bool running){
         bool bridge=transition||(across&&crossingActor==sprite);
         across=transition;
         crossingActor=transition?sprite:null;
-        if((!running&&!bridge)||!SourceVisible(sprite,mesh))return Fallback();
+        if(!SourceVisible(sprite,mesh))return Fallback();
+        if(!running){
+            // The first suspended rest frame may be the last frame of an
+            // earlier door handoff. Prefer its visible, verified address.
+            if(HeldStance(sprite,mesh,animator))return true;
+            if(!bridge)return Fallback();
+        }
         // A normal exit can still be sprinting, turning, attacking, or in
         // the air. Let the actual animator advance until it stops drawing.
         if(!bridge)return Follow(sprite,mesh,animator,inAir,config,rage);
