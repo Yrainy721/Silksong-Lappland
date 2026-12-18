@@ -15,7 +15,7 @@ namespace Lappland.Live {
         readonly float[] length={1f,1f},begin={1f,1f};
         int mode,request,left,right,finger;
         float fingerCos,fingerSin;
-        bool hasPose,holdBack,guard,valid;
+        bool hasPose,holdBack,guard,valid,mobileTurn,joined;
         float clock,duration,bodyTime,legTime,turnTime,shift;
         public bool Mixing {get{return hasPose&&clock<duration;}}
         public bool Pivoting {get{return request==Pivot||request==WalkPivot||request==EndPivot;}}
@@ -38,7 +38,7 @@ namespace Lappland.Live {
             }
         }
         public void Reset(){
-            mode=request=left=right=0;hasPose=valid=holdBack=guard=false;
+            mobileTurn=joined=false;mode=request=left=right=0;hasPose=valid=holdBack=guard=false;
             clock=duration=turnTime=0f;length[0]=length[1]=1f;
         }
         // Intro clips used to start with an already shortened sword at the
@@ -59,20 +59,22 @@ namespace Lappland.Live {
             }else return raw;
             request=0;return raw;
         }
-        public void Advance(bool changed,bool reversing,float dt){
+        public void Advance(bool changed,bool reversing,float dt,bool movingTurn,bool movingLoop){
             if(request==0){Reset();return;}
             bool pivot=Pivoting;
-            bool newPath=hasPose&&(mode!=request||changed);
+            bool newPath=hasPose&&(mode!=request||changed||mobileTurn!=movingTurn||(reversing&&movingTurn));
+            mobileTurn=movingTurn;
             if(newPath){
                 Array.Copy(last,start,last.Length);
                 Array.Copy(lastGrip,startGrip,lastGrip.Length);
                 begin[0]=length[0];begin[1]=length[1];
-                // A running pivot keeps the trailing grip. A turn from a
-                // standstill may lead to another idle, so it stays at rest.
-                holdBack=request==Pivot&&(mode==Run||((mode==Stop||mode==Pivot)&&last[Left].c<-.18f));
+                // The moving turn already carries the running grip. Hold it
+                // through a stationary brake following an interrupted run.
+                joined=movingLoop&&mode==request&&(mode==Walk||mode==Run);
+                holdBack=!mobileTurn&&request==Pivot&&(mode==Run||((mode==Stop||mode==Pivot)&&last[Left].c<-.18f));
                 guard=valid;
                 clock=turnTime=0f;
-                bool running=mode==Run||request==Run||mode==Stop||request==Stop||holdBack;
+                bool running=mode==Run||request==Run||mode==Stop||request==Stop||holdBack||(mobileTurn&&request!=WalkPivot);
                 duration=running?.221f:.164f;
                 if(request==Run&&mode==Run)duration=.105f;
                 bodyTime=Mathf.Min(duration,request==Run?.115f:.152f);
@@ -86,7 +88,7 @@ namespace Lappland.Live {
             if(!pivot)holdBack=false;
             mode=request;
         }
-        static void Mix(ref Transform2 now,Transform2 from,float amount){
+        internal static void Mix(ref Transform2 now,Transform2 from,float amount){
             float dx=now.x-from.x,dy=now.y-from.y;
             now.x=from.x+amount*dx;now.y=from.y+amount*dy;
             // All body joints turn through acute arcs. Normalize the
@@ -139,7 +141,7 @@ namespace Lappland.Live {
                         // Project each axis once, after the hilt has followed the arm.
                         pose[i].x=Mathf.Lerp(start[i].x,pose[i].x,torso);
                         pose[i].y=Mathf.Lerp(start[i].y,pose[i].y,torso);
-                    }else Mix(ref pose[i],start[i],leg?legs:torso);
+                    }else Mix(ref pose[i],start[i],leg?(joined?1f:legs):torso);
                 }
             }
             if(accents&&(mode==Stop||mode==SlowStop||pivot)){

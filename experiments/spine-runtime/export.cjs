@@ -71,7 +71,7 @@ const {createCanvas}=from('@napi-rs/canvas');
 const {createHash}=require('node:crypto');
 const {nextIndex}=require('./sample.cjs');
 const hash=data=>createHash('sha256').update(data).digest('hex');
-const dest=path.resolve(process.env.LAPPLAND_LIVE_OUTPUT||path.join(root,'tmp/spine607'),'payload');
+const dest=path.resolve(process.env.LAPPLAND_LIVE_OUTPUT||path.join(root,'tmp/spine6071'),'payload');
 const wrap=a=>Math.atan2(Math.sin(a),Math.cos(a));
 const rotate=(x,y,a)=>[x*Math.cos(a)-y*Math.sin(a),x*Math.sin(a)+y*Math.cos(a)];
 function local(b,x,y){return rotate(x-b.x,y-b.y,-b.angle)}

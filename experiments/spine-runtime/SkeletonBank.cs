@@ -108,19 +108,20 @@ namespace Lappland.Live {
             if(slot!=influences)throw new InvalidDataException("Missing weight");
         }
 
-        public void Skin(float t,int[] parents,Transform2[] pose,Vector3[] mesh,float sx,float sy,MotionDynamics motion) {
-            for(int i=0;i<pose.Length;i++){
-                Key k=keys[i];
-                float a=k.a+t*k.da,ca=Mathf.Cos(a),sa=Mathf.Sin(a);
-                float x=k.x+t*k.dx,y=k.y+t*k.dy;
-                if(i==0)pose[i]=new Transform2{x=x,y=y,c=ca,s=sa};
-                else {
-                    Transform2 p=pose[parents[i]];
-                    pose[i]=new Transform2{
-                        x=p.x+p.c*x-p.s*y,y=p.y+p.s*x+p.c*y,
-                        c=p.c*ca-p.s*sa,s=p.s*ca+p.c*sa};
-                }
+        internal void Resolve(int i,float t,int[] parents,Transform2[] pose){
+            Key k=keys[i];
+            float a=k.a+t*k.da,ca=Mathf.Cos(a),sa=Mathf.Sin(a);
+            float x=k.x+t*k.dx,y=k.y+t*k.dy;
+            if(i==0)pose[i]=new Transform2{x=x,y=y,c=ca,s=sa};
+            else {
+                Transform2 p=pose[parents[i]];
+                pose[i]=new Transform2{
+                    x=p.x+p.c*x-p.s*y,y=p.y+p.s*x+p.c*y,
+                    c=p.c*ca-p.s*sa,s=p.s*ca+p.c*sa};
             }
+        }
+        public void Skin(float t,int[] parents,Transform2[] pose,Vector3[] mesh,float sx,float sy,MotionDynamics motion) {
+            for(int i=0;i<pose.Length;i++)Resolve(i,t,parents,pose);
             if(motion!=null)motion.Apply(pose);
             var transfer=motion!=null&&motion.ground.Active?motion.ground:null;
             float scaleX=-orientation*sx/64f, scaleY=-sy/64f;

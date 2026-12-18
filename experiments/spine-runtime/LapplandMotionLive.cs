@@ -7,7 +7,7 @@ using UnityEngine;
 using UnityEngine.InputSystem;
 using Lappland.Live;
 
-[BepInPlugin("local.lappland.motionlive","Lappland Motion Live","0.6.7")]
+[BepInPlugin("local.lappland.motionlive","Lappland Motion Live","0.6.7.1")]
 [BepInDependency("Stitchwork")]
 [DefaultExecutionOrder(31580)]
 public sealed partial class LapplandMotionLive : BaseUnityPlugin {
@@ -296,6 +296,7 @@ public sealed partial class LapplandMotionLive : BaseUnityPlugin {
             float keyTime=t;
             seg=motion.Travel(bare?bank.cloakless:bank.clips,name,i,track.Length,crest,seg,ref t);
             scale.x*=motion.Step(name,i,keyTime,crest,phase,velocity.Value,facing,seg.orientation,delta);
+            seg=motion.MovingTurn(seg,ref t);
         }
         Paint(cell,seg,t,scale,sprite.VertexColor,reach,motion);
         if(crest!=0&&(seenCrests&(1<<crest))==0){

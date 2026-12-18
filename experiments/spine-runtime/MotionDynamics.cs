@@ -12,6 +12,7 @@ namespace Lappland.Live {
         const float R=Mathf.Deg2Rad;
         readonly int[] mask;
         public readonly GroundTransfer ground;
+        readonly EntryStride entry;
         public bool Accents=true;
         Transform2[] pose;
         int type,previousType,slot=-1,lastDirection,fromDir;
@@ -32,6 +33,7 @@ namespace Lappland.Live {
         public int Direction {get{return lastDirection;}}
         public MotionDynamics(int[] parents,string[] names){
             ground=new GroundTransfer(parents.Length);
+            entry=new EntryStride(parents);
             mask=new int[parents.Length];
             // The hilt bones are children of the hip, unlike the fingers.
             // Carry each blade with its corresponding arm as a rigid group.
@@ -63,7 +65,7 @@ namespace Lappland.Live {
             Reset();
         }
         public void Reset(){
-            ground.Reset();
+            ground.Reset();entry.Reset();
             clip=null;tracked=oldCore=false;slot=-1;type=previousType=0;
             lastDirection=fromDir=0;carryRun=stopFromSprint=false;time=lag=flow=vertical=0;
             flightClock=turnTime=keep=brake=0;gap=window=0;
@@ -98,6 +100,7 @@ namespace Lappland.Live {
         // Use the moving pivot and matching running phase instead. Do not
         // change tk2d, its footsteps, frame count, callback or attack clock.
         public Segment Travel(Dictionary<string,Slot[]> lib,string name,int i,int length,int crest,Segment src,ref float t){
+            entry.Select(lib,length);
             if(crest!=0)return ground.Choose(lib,name,i,length,src,false,ref t);
             bool entering=clip!=name;
             if(entering){
@@ -144,7 +147,9 @@ namespace Lappland.Live {
             turnTime=Mathf.Max(0f,turnTime-dt);
             Sign=target==dir*(orientation<0f?-1:1)?1f:-1f;
             bool crossed=lastDirection!=0&&lastDirection!=target;
-            ground.Advance(newClip,crossed,dt);
+            entry.Step(crest==0?name:null,i+t,vel.x,dt,crossed,newClip);
+            bool loop=name=="Run"||name=="Run Q"||name=="Walk"||name=="Walk Q";
+            ground.Advance(newClip,crossed,dt,ground.Pivoting&&entry.Driving,loop&&Mathf.Abs(vel.x)>=.25f);
             float speed=Mathf.Clamp01(Mathf.Abs(vel.x)/18f);
             float y=Mathf.Clamp(vel.y/17f,-1f,1f);
             if(crossed&&chain){brake=1f;flow*=-.38f;lag*=-.28f;}
@@ -233,6 +238,11 @@ namespace Lappland.Live {
             Version++;
             return Sign;
         }
+        // The upper body follows the moving turn through the existing
+        // shoulder, grip and blade blends. A stationary turn still uses idle.
+        public Segment MovingTurn(Segment raw,ref float t){
+            return ground.Pivoting&&entry.Driving?entry.Current(ref t):raw;
+        }
         void Rotate(int group,int pivot,float degrees){
             if(Mathf.Abs(degrees)<.001f)return;
             Transform2 o=pose[pivot];float a=degrees*R,c=Mathf.Cos(a),s=Mathf.Sin(a);
@@ -261,6 +271,7 @@ namespace Lappland.Live {
         public void Apply(Transform2[] bones) {
             pose=bones;
             if(type==0){
+                entry.Reset();
                 oldCore=false;
                 CenterX=(pose[6].x+32*pose[6].c)*lastDirection;
                 CenterY=pose[6].y+32*pose[6].s;
@@ -290,6 +301,7 @@ namespace Lappland.Live {
             Transform2 h=pose[6];
             float x=(h.x+32*h.c)*lastDirection,y=h.y+32*h.s;
             if(type==Hit){
+                entry.Reset();
                 CenterX=oldNeckX=x;CenterY=oldNeckY=y;oldCore=true;
                 return;
             }
@@ -304,6 +316,7 @@ namespace Lappland.Live {
                 float dx=k*releaseX,dy=k*releaseY;
                 Absorb(dx,dy);x+=dx*lastDirection;y+=dy;
             }
+            entry.Apply(pose,Ground(type));
             ground.Save(pose);
             CenterX=oldNeckX=x;CenterY=oldNeckY=y;oldCore=true;
         }
