@@ -1,4 +1,4 @@
-"""Read-only verification for Lappland dual-skin distribution ZIPs. Python 3.9+."""
+"""Read-only verification for Lappland live and dual-skin distribution ZIPs. Python 3.9+."""
 import argparse
 import hashlib
 from pathlib import Path
@@ -22,9 +22,18 @@ def check(archive, manifest, game):
     with archive.open("rb") as fp:
         if digest(fp) != hashes[0]:
             raise ValueError("SHA-256 mismatch")
-    roots = ["Packs/Lappland_Default/", "Packs/Lappland_ElegantOmen/"]
-    plugins = ["LapplandAir", "LapplandTitle", "LapplandLace"]
-    required = {"README.md", *(r + "Stitchwork/pack.json" for r in roots)}
+    live = archive.name == "Silksong-Lappland-v0.6.8-Default.zip"
+    roots = ["Packs/Lappland_Default/"]
+    plugins = ["LapplandTitle", "LapplandLace"]
+    required = {"Packs/Lappland_Default/Stitchwork/pack.json"}
+    if live:
+        plugins.append("LapplandMotionLive")
+        required.update({"BepInEx/plugins/LapplandMotionLive/LapplandDefault.lsr",
+                         "BepInEx/plugins/LapplandMotionLive/LapplandPages.lpa"})
+    else:
+        roots.append("Packs/Lappland_ElegantOmen/")
+        plugins.append("LapplandAir")
+        required.update({"README.md", "Packs/Lappland_ElegantOmen/Stitchwork/pack.json"})
     for name in plugins:
         prefix = "BepInEx/plugins/" + name + "/"
         roots.append(prefix)
@@ -57,6 +66,8 @@ def check(archive, manifest, game):
                     if digest(installed) != expected:
                         raise ValueError("Installed file mismatch " + key)
             checked += 1
+    if live and checked != 666:
+        raise ValueError("Expected 666 mod files in v0.6.8")
     if required:
         raise ValueError("Missing " + ", ".join(sorted(required)))
     print("SHA-256 OK", hashes[0])

@@ -2,19 +2,23 @@
 
 [特殊场景排查](docs/known-issues.md) · [动作入口](scripts/README.md) · [插件分工](runtime/README.md) · [回归测试](tests/README.md)
 
-[项目复盘](skills/silksong-motion/references/experience.md)记录了双剑的握点、图层、收割者出招顺序以及每项测试能证明什么。玩家请直接使用 [Release 安装包](https://github.com/Yrainy721/Silksong-Lappland/releases/tag/v0.5.11)。
+[项目复盘](skills/silksong-motion/references/experience.md)记录了双剑的握点、图层、收割者出招顺序以及每项测试能证明什么。玩家请直接使用 [Release 安装包](https://github.com/Yrainy721/Silksong-Lappland/releases/tag/v0.6.8)。
+
+## v0.6.8 原皮实时版
+
+运行插件、骨架导出、纹章适配和隔离回放见 [实时骨骼开发说明](experiments/spine-runtime/README.md)。目录中包含源码和测试工具。原始角色素材、游戏文件和本机回放数据未随仓库分发。
 
 ## 可独立运行的检查
 
 使用 Python 3.9 或更新版本。将 Release 中的安装包和 SHA256SUMS.txt 放在同一目录，在仓库根目录执行。
 
 ```powershell
-python skills/silksong-motion/scripts/verify_release.py "下载目录/Silksong-Lappland-v0.5.11.zip"
+python skills/silksong-motion/scripts/verify_release.py "下载目录/Silksong-Lappland-v0.6.8-Default.zip"
 ```
 
 追加 `--game "游戏根目录"` 可比对已安装的每个预期文件。该工具不执行游戏代码。额外残留文件、启用状态和实战表现需另外检查。
 
-## 运行时插件
+## v0.5.11 双皮肤版运行时插件
 
 在 Windows 上准备游戏 1.1.33404、BepInEx 5.4.23.4 和 .NET Framework 4.x 编译器。把下方游戏路径改为本机目录，在仓库根目录运行。脚本读取本机程序集，输出到仓库的 `output` 下，不会安装到游戏。脚本名中的版本号来自插件上次更新，v0.5.11 沿用了这三份源码。
 
@@ -25,7 +29,7 @@ $game = "游戏主程序所在目录"
 & .\deploy\build-title055.ps1 -GameRoot $game
 ```
 
-## 动作生成源码
+## v0.5.11 动作生成源码
 
 这是供阅读和二次开发的增量构建源码。仓库未附带游戏文件、动画元数据、原始 Spine 素材、历史构建和隔离场景读回数据。仅克隆仓库无法从零导出皮肤或复现完整工程的 80 项测试。
 
@@ -42,4 +46,4 @@ $game = "游戏主程序所在目录"
 
 ## Codex 技能
 
-下载 [silksong-motion.zip](https://github.com/Yrainy721/Silksong-Lappland/releases/download/v0.5.11/silksong-motion.zip)，解压后将 `silksong-motion` 文件夹放在 Codex 的 `skills` 目录中。已有同名技能时先备份本地定制内容。新会话可用 `$silksong-motion` 请求核验安装包或排查动作问题。技能不需要放到游戏目录。
+旧版双皮肤工作流可下载 [silksong-motion.zip](https://github.com/Yrainy721/Silksong-Lappland/releases/download/v0.5.11/silksong-motion.zip)，解压后将 `silksong-motion` 文件夹放在 Codex 的 `skills` 目录中。已有同名技能时先备份本地定制内容。新会话可用 `$silksong-motion` 请求核验安装包或排查动作问题。技能不需要放到游戏目录。
