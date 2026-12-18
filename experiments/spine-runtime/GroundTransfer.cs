@@ -197,6 +197,14 @@ namespace Lappland.Live {
             lastGrip[index]=new Vector2(x,y);
             if(x>0f)x*=length[side];
         }
-        public void EndSkin(){valid=left==Count&&right==Count&&finger==22;}
+        // A new input can interrupt an attack recovery while the blade is
+        // still pointing into depth. Start the next gait from that same edge.
+        public void EndSkin(EdgeProjection far,EdgeProjection near){
+            valid=left==Count&&right==Count&&finger==22;
+            if(!valid||(!far.Active&&!near.Active))return;
+            for(int j=0;j<lastGrip.Length;j++){
+                lastGrip[j].x=(j<Count?far:near).At(lastGrip[j].x);
+            }
+        }
     }
 }

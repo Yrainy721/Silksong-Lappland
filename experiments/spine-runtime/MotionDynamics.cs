@@ -71,7 +71,7 @@ namespace Lappland.Live {
             Reset();
         }
         public void Reset(){
-            ground.Reset();entry.Reset();tail.Reset();ResetStrike();elapsed=0f;
+            ground.Reset();entry.Reset();tail.Reset();ResetStrike();ResetArms();elapsed=0f;
             clip=null;tracked=oldCore=false;slot=-1;type=previousType=0;
             lastDirection=fromDir=0;carryRun=stopFromSprint=false;time=lag=flow=vertical=0;
             flightClock=turnTime=keep=brake=0;gap=window=0;
@@ -158,6 +158,7 @@ namespace Lappland.Live {
             entry.Step(crest==0?name:null,i+t,vel.x,dt,crossed,newClip);
             bool loop=name=="Run"||name=="Run Q"||name=="Walk"||name=="Walk Q";
             ground.Advance(newClip,crossed,dt,ground.Pivoting&&entry.Driving,loop&&Mathf.Abs(vel.x)>=.25f);
+            StepArms(name,newClip,crossed,dt);
             float speed=Mathf.Clamp01(Mathf.Abs(vel.x)/18f);
             float y=Mathf.Clamp(vel.y/17f,-1f,1f);
             if(crossed&&chain){brake=1f;flow*=-.38f;lag*=-.28f;}
@@ -366,7 +367,6 @@ namespace Lappland.Live {
                 ReleaseStrike();
                 h=pose[6];x=(h.x+32*h.c)*lastDirection;y=h.y+32*h.s;
             }
-            ground.Save(pose);
             CenterX=oldNeckX=x;CenterY=oldNeckY=y;oldCore=true;
         }
     }

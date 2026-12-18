@@ -7,7 +7,7 @@ using UnityEngine;
 using UnityEngine.InputSystem;
 using Lappland.Live;
 
-[BepInPlugin("local.lappland.motionlive","Lappland Motion Live","0.6.9")]
+[BepInPlugin("local.lappland.motionlive","Lappland Motion Live","0.6.10")]
 [BepInDependency("Stitchwork")]
 [DefaultExecutionOrder(31580)]
 public sealed partial class LapplandMotionLive : BaseUnityPlugin {
@@ -214,6 +214,7 @@ public sealed partial class LapplandMotionLive : BaseUnityPlugin {
             if(next.reaper!=null)next.reaper.Apply(bank.positions,t,scale.x,scale.y,cell.guide.Goal(cell,t,reach));
             if(next.blade!=null)next.blade.Apply(bank.positions,t,scale.x,scale.y,reach);
             if(next.spin!=null)next.spin.Apply(bank.positions,t,scale.x,scale.y,reach,bank.bones[0]);
+            if(motion!=null)motion.RememberTips(next,bank.positions,scale.x,scale.y);
             if(reset)geometry.Clear(false);
             geometry.SetVertices(bank.positions,0,n);
             if(reset){

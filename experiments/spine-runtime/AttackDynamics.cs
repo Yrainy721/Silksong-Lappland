@@ -9,7 +9,7 @@ namespace Lappland.Live {
         // If a swing is cut short, the arms and the next action take over
         // immediately. Bleed off just the torso displacement. Never carry
         // a previous facing, crest or paused time into a new strike.
-        bool struck,joinStart,openFlight;
+        bool struck,joinStart,openFlight,reverseExit;
         float joinTime,joinSpan,joinKey,joinX,joinY;
         void ResetStrike(){
             struck=joinStart=openFlight=false;
@@ -17,8 +17,10 @@ namespace Lappland.Live {
         }
         void StepStrike(string next,bool changed,bool crossed,bool sameCrest,float key,float dt){
             openFlight=false;
-            if(!Accents||crossed){ResetStrike();return;}
+            bool turning=crossed&&changed&&struck&&previousType==Hit&&Ground(type);
+            if(!Accents||(crossed&&!turning)){ResetStrike();return;}
             if(changed){
+                reverseExit=turning;
                 bool exit=struck&&previousType==Hit;
                 openFlight=exit&&type==Flight;
                 joinStart=exit&&(Ground(type)||type==Burst||(sameCrest&&type==Hit));
@@ -37,7 +39,7 @@ namespace Lappland.Live {
                 joinStart=false;
                 float x=oldNeckX*lastDirection-(h.x+32f*h.c);
                 float y=oldNeckY-(h.y+32f*h.s);
-                float maxX=type==Hit?18.5f:34f,maxY=type==Hit?6.5f:10f;
+                float maxX=type==Hit?22f:reverseExit?15f:35f,maxY=type==Hit?8.5f:14f;
                 joinX=Mathf.Clamp(x*.98f,-maxX,maxX);
                 joinY=Mathf.Clamp(y*.91f,-maxY,maxY);
             }
@@ -50,7 +52,7 @@ namespace Lappland.Live {
             float x0=h.x-w.x,y0=h.y-w.y;
             float dx=travel-(x0*c-y0*s+32f*(h.c*u-h.s*v));
             float dy=t*joinY-(y0*c+x0*s+32f*(h.s*u+h.c*v));
-            float capX=type==Hit?6.5f:9.5f,capY=type==Hit?5f:7.5f;
+            float capX=type==Hit?7.5f:10f,capY=type==Hit?6f:10.5f;
             TiltStrike(Mathf.Clamp(dx,-capX,capX),Mathf.Clamp(dy,-capY,capY),lean,aim);
         }
 

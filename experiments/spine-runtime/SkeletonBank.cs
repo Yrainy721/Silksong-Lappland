@@ -68,7 +68,9 @@ namespace Lappland.Live {
         public Color32[] ink;
         public int[] indices, flipped;
         public byte[] count;
-        public Bind[] binds;
+        public Bind[] binds,guard;
+        public bool located;
+        public BladeEnd far,near;
 
         public Segment(RigReader r,int joints) {
             keys=new Key[joints];
@@ -123,6 +125,7 @@ namespace Lappland.Live {
         public void Skin(float t,int[] parents,Transform2[] pose,Vector3[] mesh,float sx,float sy,MotionDynamics motion) {
             for(int i=0;i<pose.Length;i++)Resolve(i,t,parents,pose);
             if(motion!=null)motion.Apply(pose);
+            var weights=motion!=null&&motion.Arms(this,t)?guard:binds;
             var transfer=motion!=null&&motion.ground.Active?motion.ground:null;
             float scaleX=-orientation*sx/64f, scaleY=-sy/64f;
             int pos=0;
@@ -130,16 +133,20 @@ namespace Lappland.Live {
                 float px=0f,py=0f;
                 int end=pos+count[i];
                 for(;pos<end;pos++){
-                    Bind v=binds[pos];
+                    Bind v=weights[pos];
                     Transform2 b=pose[v.bone];
                     float x=v.x+t*v.dx,y=v.y+t*v.dy;
                     if(transfer!=null&&(v.bone==22||v.bone==23||v.bone==25))transfer.Grip(v.bone,ref x,ref y);
+                    if(motion!=null){
+                        if(v.bone==22)motion.TurnFingers(ref x,ref y);
+                        if(v.bone==23||v.bone==25)motion.ProjectBlade(v.bone,ref x);
+                    }
                     px+=v.weight*(b.x+b.c*x-b.s*y);
                     py+=v.weight*(b.y+b.s*x+b.c*y);
                 }
                 mesh[i]=new Vector3(px*scaleX,py*scaleY,0f);
             }
-            if(transfer!=null)transfer.EndSkin();
+            if(transfer!=null)motion.FinishGrip();
         }
     }
     internal sealed class Slot {
@@ -273,6 +280,9 @@ namespace Lappland.Live {
                 }
                 if(!r.Complete||capacity<1)throw new InvalidDataException("Rig length");
             }
+            motion.guard=new GuardGeometry(clips["Land"][0].variants[0],parents);
+            motion.guard.Prepare(clips);
+            motion.guard.Prepare(cloakless);
             positions=new Vector3[capacity];normals=new Vector3[capacity];colors=new Color32[capacity];
             for(int i=0;i<capacity;i++)normals[i]=Vector3.back;
             atlas=new Texture2D(2,2,TextureFormat.RGBA32,false);

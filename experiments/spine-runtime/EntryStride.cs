@@ -13,7 +13,7 @@ namespace Lappland.Live {
         Dictionary<string,Slot[]> library;
         Slot[] cycle;
         int length;
-        bool saved,moving,driving,planted,walk;
+        bool saved,moving,driving,planted,walk,blendFromPose;
         public bool Driving {get{return driving;}}
         float phase,age,travel,clipAge;
         public EntryStride(int[] hierarchy){
@@ -23,7 +23,7 @@ namespace Lappland.Live {
             start=new Transform2[parents.Length];
         }
         public void Reset(){
-            moving=driving=saved=false;
+            moving=driving=saved=blendFromPose=false;
             cycle=null;
         }
         public void Select(Dictionary<string,Slot[]> bank,int frames){
@@ -81,7 +81,11 @@ namespace Lappland.Live {
                 walk=slow;moving=true;
                 driving=enter&&library!=null&&library.TryGetValue(walk?"Walk":"Run",out cycle)&&cycle.Length>=9;
                 if(!driving)return;
-                for(int j=0;j<legs.Length;j++)start[legs[j]]=last[legs[j]];
+                // Freeze the source validity for this whole transition. Apply()
+                // saves the first running pose, but that does not retroactively
+                // make the pre-attack foot positions a valid starting sample.
+                blendFromPose=saved;
+                if(blendFromPose)for(int j=0;j<legs.Length;j++)start[legs[j]]=last[legs[j]];
                 planted=saved&&start[20].x>12f&&start[20].y>76f&&start[36].y>75f;
                 phase=planted||!saved?3f:Closest();
                 if(saved&&!planted){
@@ -119,7 +123,7 @@ namespace Lappland.Live {
             if(!grounded){Reset();return;}
             if(driving){
                 Read(phase);
-                float mix=saved?Ease(age/(walk?.078f:.065f)):1f;
+                float mix=blendFromPose?Ease(age/(walk?.078f:.065f)):1f;
                 for(int j=0;j<legs.Length;j++){
                     int k=legs[j],root=j<3?15:31;
                     var t=sample[k];

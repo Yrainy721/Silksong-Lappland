@@ -1,10 +1,10 @@
 'use strict';
 // Build one self-contained outfit from an unpacked, verified 0.5.11 default
-// release, v0.6.9 bank and runtime. No live game folder is modified.
+// release, v0.6.10 bank and runtime. No live game folder is modified.
 const fs=require('node:fs'),p=require('node:path'),assert=require('node:assert/strict');
 const {createHash}=require('node:crypto');
 const root=p.resolve(process.argv[2]),source=p.join(root,'baseline'),isPlain=process.argv.includes('--plain'),dest=p.join(root,isPlain?'candidate':'paged');
-assert.equal(p.basename(root),'spine609');
+assert.equal(p.basename(root),'spine610');
 const read=j=>JSON.parse(fs.readFileSync(p.join(root,j),'utf8').replace(/^\uFEFF/,''));
 const stats=read('export.json'),single=read('single.json'),leave=new Set(single.leave),omit=new Set(single.omit);
 const sha=d=>createHash('sha256').update(d).digest('hex');
@@ -51,7 +51,7 @@ for(const file of ['LapplandLace/LapplandLace.dll','LapplandTitle/LapplandTitle.
  copy('plugins/'+file,plugin+file);
 for(const name of ['cover.png','LapplandLace-057.bin'])copy(pack+name,pack+name);
 const info=JSON.parse(fs.readFileSync(p.join(source,pack,'pack.json'),'utf8').replace(/^\uFEFF/,''));
-assert.equal(info.version,'0.5.11');info.version='0.6.9';
+assert.equal(info.version,'0.5.11');info.version='0.6.10';
 info.description='拉普兰德原皮 · 实时骨骼。八个纹章均支持攻击动作增强。按 F8 切换，右上角显示状态。需要同版 LapplandMotionLive。';
 put(pack+'pack.json',Buffer.from(JSON.stringify(info,null,2)+'\n'),true);
 const where=p.join(source,pack,'Sprites');
