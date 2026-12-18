@@ -5,7 +5,7 @@ using System;
 using System.Collections.Generic;
 using UnityEngine;
 namespace Lappland.Live {
-    internal sealed class MotionDynamics {
+    internal sealed partial class MotionDynamics {
         const int Upper=1,Head=2,Far=4,Near=8,LeftLeg=16,RightLeg=32,Tail=64,
             BackHair=128,Coat=256,EarL=512,EarR=1024,HairTip=2048,TailTip=4096,Fringe=8192,ShinL=16384,ShinR=32768;
         const int Gait=1,Brake=2,Flight=3,Hit=4,Land=5,Slow=6,Burst=7;
@@ -15,7 +15,11 @@ namespace Lappland.Live {
         readonly EntryStride entry;
         readonly LandingTail tail=new LandingTail();
         float elapsed;
-        public bool Accents=true;
+        bool accents=true;
+        public bool Accents {
+            get{return accents;}
+            set{if(value!=accents){accents=value;Version++;}}
+        }
         Transform2[] pose;
         int type,previousType,slot=-1,lastDirection,fromDir;
         bool carryRun,stopFromSprint;
@@ -67,7 +71,7 @@ namespace Lappland.Live {
             Reset();
         }
         public void Reset(){
-            ground.Reset();entry.Reset();tail.Reset();elapsed=0f;
+            ground.Reset();entry.Reset();tail.Reset();ResetStrike();elapsed=0f;
             clip=null;tracked=oldCore=false;slot=-1;type=previousType=0;
             lastDirection=fromDir=0;carryRun=stopFromSprint=false;time=lag=flow=vertical=0;
             flightClock=turnTime=keep=brake=0;gap=window=0;
@@ -130,7 +134,8 @@ namespace Lappland.Live {
             if(dt>.16f||dt<0f||float.IsNaN(dt)||float.IsInfinity(vel.x)||float.IsInfinity(vel.y)||
                float.IsNaN(vel.x)||float.IsNaN(vel.y)){Reset();vel=Vector2.zero;}
             dt=Mathf.Clamp(dt,0,.05f);elapsed=dt;
-            bool newClip=clip!=name||lastCrest!=crest;
+            bool sameCrest=lastCrest==crest;
+            bool newClip=clip!=name||!sameCrest;
             lastCrest=crest;
             previousType=type;type=Category(name,crest,i);
             bool active=Core(type);
@@ -149,6 +154,7 @@ namespace Lappland.Live {
             turnTime=Mathf.Max(0f,turnTime-dt);
             Sign=target==dir*(orientation<0f?-1:1)?1f:-1f;
             bool crossed=lastDirection!=0&&lastDirection!=target;
+            StepStrike(newClip,crossed,sameCrest,i+t,dt);
             entry.Step(crest==0?name:null,i+t,vel.x,dt,crossed,newClip);
             bool loop=name=="Run"||name=="Run Q"||name=="Walk"||name=="Walk Q";
             ground.Advance(newClip,crossed,dt,ground.Pivoting&&entry.Driving,loop&&Mathf.Abs(vel.x)>=.25f);
@@ -217,8 +223,8 @@ namespace Lappland.Live {
                 shiver=w*(3.4f*up-5f*down+1.6f*floatWave);
                 if(returnTime>0f)sweep=Mathf.Lerp(sweep,returnTail,Ease(returnTime/.094f));
             }else if(type==Hit){
-                // Preserve the authored shoulder, wrist, hilt and both blade
-                // paths. Only the head and trailing accessories react.
+                // Base head and accessory motion for all crests. Directional
+                // beats are added to the solved pose in Apply below.
                 float anticipation=1f-Ease(k/1.25f),cut=Ease((k-.2f)/1.7f)*(1f-Ease((k-2.1f)/3.6f));
                 wind=8.4f*cut-2f*anticipation+2.8f*flow;sweep=8.1f*cut+3f*lag;
                 nod=3.4f*cut-2.3f*anticipation;shiver=-3f*cut;
@@ -296,7 +302,7 @@ namespace Lappland.Live {
             }
         }
         public void Apply(Transform2[] bones) {
-            pose=bones;
+            pose=bones;struck=false;
             if(type==0){
                 entry.Reset();
                 tail.Apply(pose,clip,elapsed,Version,false,false);
@@ -324,9 +330,14 @@ namespace Lappland.Live {
                 Rotate(Tail,40,sweep*.77f);
                 Rotate(TailTip,57,sweep*.36f+shiver*.35f);
                 Rotate(Coat,5,wind*.63f);
+                if(type==Hit){
+                    if(lastCrest==12)ReaperBeat(slot+time);
+                    else if(lastCrest==2)WandererBeat(slot+time);
+                }
             }
             if(ArmedRest.Matches(clip)&&type==Slow)RestPose();
             ground.Solve(pose,Accents);
+            if(type==Hit)ReleaseStrike();
             Transform2 h=pose[6];
             float x=(h.x+32*h.c)*lastDirection,y=h.y+32*h.s;
             if(type==Hit){
@@ -338,8 +349,9 @@ namespace Lappland.Live {
             // that instant. No recursive low-pass of the actual animation.
             if(gap>0f&&oldCore){
                 if(gap==window){
-                    releaseX=Mathf.Clamp((oldNeckX-x)*lastDirection,-38f,38f);
-                    releaseY=Mathf.Clamp(oldNeckY-y,-15f,15f);
+                    float spanX=openFlight?56f:38f,spanY=openFlight?22f:15f;
+                    releaseX=Mathf.Clamp((oldNeckX-x)*lastDirection,-spanX,spanX);
+                    releaseY=Mathf.Clamp(oldNeckY-y,-spanY,spanY);
                 }
                 float k=Ease(gap/window);
                 float dx=k*releaseX,dy=k*releaseY;
@@ -347,6 +359,12 @@ namespace Lappland.Live {
             }
             entry.Apply(pose,Ground(type));
             tail.Apply(pose,clip,elapsed,Version,type==Flight,Ground(type));
+            // Apply the temporary waist offset after the landing spring.
+            // It must not remain in the spring state after recovery ends.
+            if(joinTime>0f&&Accents){
+                ReleaseStrike();
+                h=pose[6];x=(h.x+32*h.c)*lastDirection;y=h.y+32*h.s;
+            }
             ground.Save(pose);
             CenterX=oldNeckX=x;CenterY=oldNeckY=y;oldCore=true;
         }

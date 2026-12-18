@@ -7,7 +7,7 @@ using UnityEngine;
 using UnityEngine.InputSystem;
 using Lappland.Live;
 
-[BepInPlugin("local.lappland.motionlive","Lappland Motion Live","0.6.7.2")]
+[BepInPlugin("local.lappland.motionlive","Lappland Motion Live","0.6.8")]
 [BepInDependency("Stitchwork")]
 [DefaultExecutionOrder(31580)]
 public sealed partial class LapplandMotionLive : BaseUnityPlugin {
@@ -298,6 +298,7 @@ public sealed partial class LapplandMotionLive : BaseUnityPlugin {
         if(velocity.HasValue){
             motion=bank.motion;
             motion.Accents=dynamics;
+            motion.AirStrike=airborne&&cell.variants[4]!=null;
             float keyTime=t;
             seg=motion.Travel(bare?bank.cloakless:bank.clips,name,i,track.Length,crest,seg,ref t);
             scale.x*=motion.Step(name,i,keyTime,crest,phase,velocity.Value,facing,seg.orientation,delta);
