@@ -9,7 +9,7 @@ const check=(ok,message)=>{if(!ok)throw new Error(message)};
 const pair={base:['默认','Lappland_Default'],boc:['典雅厄兆','Lappland_ElegantOmen']};
 const languages={Knight:'猎人',Scythe:'收割者',Dagger:'漫游者','Drill Lance':'建筑师',Whip:'女巫',Shaman:'萨满',Warrior:'野兽',Seafarer:'Seafarer'};
 const help=[
- 'node inspect.cjs [--project 工程根目录] [--game 游戏目录] [--version 0.6.10] [--hash]',
+ 'node inspect.cjs [--project 工程根目录] [--game 游戏目录] [--version 0.6.11] [--hash]',
  '  --find "Needolin"  按名称片段列出匹配项。--clip "Dash To Idle" 查看轨道或旧版原帧位。',
  '  --library Dagger   按完整库名、纹章英文代号或中文名筛选。单独使用会列出库内条目。',
  '  --runtime 目录      从 export.json 与 single.json 查询实时版动作。默认使用相应的 tmp/spine… 目录。',
@@ -25,7 +25,7 @@ function options(argv){
    else {const value=argv[++i];check(value?.trim()&&!value.startsWith('--'),'缺少参数值 '+arg);opt[k]=value.trim()}
  }
  check(!(opt.find&&opt.clip),'--find 和 --clip 选一个');
- if(opt.version)check(/^\d+\.\d+\.\d+(?:\.\d+)?$/.test(opt.version),'版本号应为数字三或四段，例如 0.6.10');
+ if(opt.version)check(/^\d+\.\d+\.\d+(?:\.\d+)?$/.test(opt.version),'版本号应为数字三或四段，例如 0.6.11');
  return opt;
 }
 function locate(opt){

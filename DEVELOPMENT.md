@@ -2,9 +2,9 @@
 
 [特殊场景排查](docs/known-issues.md) · [动作入口](scripts/README.md) · [插件分工](runtime/README.md) · [回归测试](tests/README.md)
 
-[新旧工作流对比](docs/workflow.md)解释动作怎样衔接、资源占用怎样统计。[双皮肤制作复盘](skills/silksong-motion/references/experience.md)保留了老版握点、图层与刀光排查记录。玩家请直接使用 [Release 安装包](https://github.com/Yrainy721/Silksong-Lappland/releases/tag/v0.6.10)。
+[新旧工作流对比](docs/workflow.md)解释动作怎样衔接、资源占用怎样统计。[双皮肤制作复盘](skills/silksong-motion/references/experience.md)保留了老版握点、图层与刀光排查记录。玩家请直接使用 [Release 安装包](https://github.com/Yrainy721/Silksong-Lappland/releases/tag/v0.6.11)。
 
-## v0.6.10 原皮实时版
+## v0.6.11 正式版 · 原皮实时骨骼
 
 运行插件、骨架导出、纹章适配和隔离回放见 [实时骨骼开发说明](experiments/spine-runtime/README.md)。目录中包含源码和测试工具。原始角色素材、游戏文件和本机回放数据未随仓库分发。
 
@@ -13,7 +13,7 @@
 使用 Python 3.9 或更新版本。将 Release 中的安装包和 SHA256SUMS.txt 放在同一目录，在仓库根目录执行。
 
 ```powershell
-python skills/silksong-motion/scripts/verify_release.py "下载目录/Silksong-Lappland-v0.6.10-Default.zip"
+python skills/silksong-motion/scripts/verify_release.py "下载目录/Silksong-Lappland-v0.6.11-Default.zip"
 ```
 
 追加 `--game "游戏根目录"` 可比对已安装的每个预期文件。该工具不执行游戏代码。额外残留文件、启用状态和实战表现需另外检查。
@@ -46,7 +46,7 @@ $game = "游戏主程序所在目录"
 
 ## Codex 技能
 
-下载 [silksong-motion.zip](https://github.com/Yrainy721/Silksong-Lappland/releases/download/v0.6.10/silksong-motion.zip)，将其中的 `silksong-motion` 放到 Codex 的技能目录，默认位置为 `~/.codex/skills/`。已经有同名技能时，先把本地定制内容备份到技能目录外。游戏玩家只需下载文件名含 `Default` 的安装包。
+下载 [silksong-motion.zip](https://github.com/Yrainy721/Silksong-Lappland/releases/download/v0.6.11/silksong-motion.zip)，将其中的 `silksong-motion` 放到 Codex 的技能目录，默认位置为 `~/.codex/skills/`。已经有同名技能时，先把本地定制内容备份到技能目录外。游戏玩家只需下载文件名含 `Default` 的安装包。
 
 在新会话中可以这样使用。
 

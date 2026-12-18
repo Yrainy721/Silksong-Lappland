@@ -6,7 +6,7 @@
 
 ## 同一套素材，两种做法
 
-| 环节 | v0.5.11 双皮肤版 | v0.6.10 原皮实时版 |
+| 环节 | v0.5.11 双皮肤版 | v0.6.11 原皮实时版 |
 | --- | --- | --- |
 | 制作 | 用 Spine 素材、关节角度和图层顺序离线绘制整张透明 PNG | 离线求出骨骼关键姿势、附件、网格和权重，导出项目专用的 `.lsr` |
 | 游戏播放 | Stitchwork 按帧位取图，额外插件处理空地差异和特殊画面 | Unity 插件读取游戏片段、帧号和帧内进度，在片段推进时计算骨骼和网格 |
@@ -17,7 +17,7 @@
 
 ## 占用少了多少
 
-| 统计对象 | v0.5.11 | v0.6.10 | 减少 |
+| 统计对象 | v0.5.11 | v0.6.11 | 减少 |
 | --- | ---: | ---: | ---: |
 | GitHub 整包下载量 | 457.6 MiB，两套服装 | 155.9 MiB，一套服装 | 65.9% |
 | 同一套原皮及配套插件的解压字节数 | 215.0 MiB | 185.8 MiB | 13.6% |
@@ -30,17 +30,17 @@
 <details>
 <summary>用两份公开安装包复算</summary>
 
-下载 [v0.5.11](https://github.com/Yrainy721/Silksong-Lappland/releases/tag/v0.5.11) 与 [v0.6.10](https://github.com/Yrainy721/Silksong-Lappland/releases/tag/v0.6.10) 的游戏 ZIP，在仓库根目录运行下列命令。脚本只读 ZIP 目录，不需要安装游戏。校验文件完整性请另用 [verify_release.py](../skills/silksong-motion/scripts/verify_release.py)。
+下载 [v0.5.11](https://github.com/Yrainy721/Silksong-Lappland/releases/tag/v0.5.11) 与 [v0.6.11](https://github.com/Yrainy721/Silksong-Lappland/releases/tag/v0.6.11) 的游戏 ZIP，在仓库根目录运行下列命令。脚本只读 ZIP 目录，不需要安装游戏。校验文件完整性请另用 [verify_release.py](../skills/silksong-motion/scripts/verify_release.py)。
 
 ```powershell
-python skills/silksong-motion/scripts/compare_packages.py "下载目录/Silksong-Lappland-v0.5.11.zip" "下载目录/Silksong-Lappland-v0.6.10-Default.zip"
+python skills/silksong-motion/scripts/compare_packages.py "下载目录/Silksong-Lappland-v0.5.11.zip" "下载目录/Silksong-Lappland-v0.6.11-Default.zip"
 ```
 
 </details>
 
 ## 内存与启动时间
 
-下面是切换资源加载方式时做的历史对照。v0.6.5 已经带有实时骨架，仍保留全部旧图。v0.6.6 开始精简重复图片、合并图集，v0.6.10 沿用这套布局。
+下面是切换资源加载方式时做的历史对照。v0.6.5 已经带有实时骨架，仍保留全部旧图。v0.6.6 开始精简重复图片、合并图集，v0.6.11 沿用这套布局。
 
 | 同机各启动四次，取中位数 | 到标题可操作 | 标题进程工作集 |
 | --- | ---: | ---: |
@@ -53,7 +53,7 @@ python skills/silksong-motion/scripts/compare_packages.py "下载目录/Silksong
 
 ## 动作怎样变得更顺
 
-v0.6.9 和 v0.6.10 都是实时版。为了单独看这次的衔接改动，两版使用相同的游戏动作和模拟输入，按左右朝向、F8 两档及 30、60、120、144 帧回放。下表取开启动作增强的切换瞬间。
+v0.6.9 和 v0.6.10 都是实时版。为了单独看 v0.6.10 的衔接改动，两版使用相同的游戏动作和模拟输入，按左右朝向、F8 两档及 30、60、120、144 帧回放。下表取开启动作增强的切换瞬间。
 
 | 动作 | v0.6.9 | v0.6.10 |
 | --- | ---: | ---: |
@@ -64,4 +64,17 @@ v0.6.9 和 v0.6.10 都是实时版。为了单独看这次的衔接改动，两�
 
 位移按角色局部坐标计算，每次取两把剑中移动更远的一把，再求平均。单位是骨架像素，每个游戏单位对应 64 像素。用同一纹理坐标定位剑尖，避免网格拆分导致取错点。30,296 个攻击采样的手腕、剑柄和剑尖位置与 v0.6.9 一致。
 
-这些数据说明切换时的跳变变小了。没有测量平均游戏帧率。此前仅收割者经过人工实测，本次八个纹章的新衔接均需玩家实战确认。[测试脚本](../experiments/spine-runtime/check-flow.cjs) · [反馈问题](https://github.com/Yrainy721/Silksong-Lappland/issues/new)
+这些数据说明切换时的跳变变小了。没有测量平均游戏帧率。[测试脚本](../experiments/spine-runtime/check-flow.cjs) · [反馈问题](https://github.com/Yrainy721/Silksong-Lappland/issues/new)
+
+## 飞针正握
+
+v0.6.11 给起手、出针、牵引、接回和反向接回加上同一套正握约束。用同一组输入在 v0.6.10 和 v0.6.11 上回放 192 条路径，覆盖左右朝向、F8 两档以及 30、60、120、144 Hz。
+
+| Unity 隔离回放 | v0.6.10 | v0.6.11 |
+| --- | ---: | ---: |
+| 飞针五段中，至少一把剑尖落到对应手腕后方 | 6,832 / 7,504 | 0 / 7,504 |
+| 其中牵引阶段，暗剑尖落到手腕后方 | 1,540 / 1,540 | 0 / 1,540 |
+
+分母是飞针片段的采样次数。按角色朝向统一坐标，比较最终网格上的剑尖与手腕横坐标。牵引是五段中的一段。这个指标只用于飞针，收割者上劈等主动向后出剑的动作有各自的轨迹。
+
+全程含前后动作共 12,592 个采样，头部位置与鞋底网格校验值保持一致。88 组同帧 F8 往返切换均恢复原姿势。**仅收割者经过人工实测。** 其余七个纹章已做自动回放，实战手感待确认。[查看飞针检查脚本](../experiments/spine-runtime/check-harpoon.cjs)

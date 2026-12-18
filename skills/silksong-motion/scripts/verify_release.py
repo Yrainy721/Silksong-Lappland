@@ -26,6 +26,7 @@ def check(archive, manifest, game):
         "Silksong-Lappland-v0.6.8-Default.zip",
         "Silksong-Lappland-v0.6.9-Default.zip",
         "Silksong-Lappland-v0.6.10-Default.zip",
+        "Silksong-Lappland-v0.6.11-Default.zip",
     }
     roots = ["Packs/Lappland_Default/"]
     plugins = ["LapplandTitle", "LapplandLace"]

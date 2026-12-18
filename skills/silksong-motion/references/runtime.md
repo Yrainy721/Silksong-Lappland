@@ -1,12 +1,13 @@
 # 实时动作复盘与排错
 
-适用基准为拉普兰德原皮 v0.6.10。下文的源码路径相对公开仓库的 `experiments/spine-runtime/`。完整开发工程另存素材、游戏索引、导出结果和回放。公开源码见 [v0.6.10 开发说明](https://github.com/Yrainy721/Silksong-Lappland/blob/v0.6.10/experiments/spine-runtime/README.md)。
+适用基准为拉普兰德原皮 v0.6.11。下文的源码路径相对公开仓库的 `experiments/spine-runtime/`。完整开发工程另存素材、游戏索引、导出结果和回放。公开源码见 [v0.6.11 开发说明](https://github.com/Yrainy721/Silksong-Lappland/blob/v0.6.11/experiments/spine-runtime/README.md)。
 
 ## 先判断哪一层在画
 
 | 现象 | 首查 | 需要观察的证据 |
 | --- | --- | --- |
 | 切图、转场露出原角色 | `RoomTransition.cs`、`ScenePages.cs`、`LapplandMotionLive.cs` | 当前渲染器、材质、贴图绑定、恢复及重挂顺序，特殊场景另查独立人物层 |
+| 飞针时副剑翻到身后 | `ArmFlow.cs`、`GuardGeometry.cs`、`HarpoonProbe.cs` | 核对五段 Harpoon、空地变体及未镜像前的两把剑尖与手腕。普通疾跑向后带剑和收割者后上劈另行检查 |
 | 跳起时反握或上劈像换手 | `GuardGeometry.cs`、`ArmFlow.cs` | 分开看肩、肘、手腕、剑柄、剑尖。以近远侧认手，确认究竟是换附件还是同一把剑转过了头 |
 | 刀光与剑尖不合 | `AttackSelector.cs`、`reach.cjs`、`ReaperSword.cs` | 实际装备、攻击分支、空地变体、刀光和人物各自的帧内时间，取最终渲染位置 |
 | 反跑滑步、停顿后抖一下 | `EntryStride.cs`、`GroundTransfer.cs` | 记录每个脚底相对地面的位移，换四个前置脚位重播同一段攻击后反跑 |
@@ -48,12 +49,15 @@ node --test "$lab\sample.test.cjs"
 
 | 目标 | 检查脚本 |
 | --- | --- |
+| 飞针正握、镜像、接回 | `node check-harpoon.cjs <输出目录>`，同一探针在 v0.6.10 生成 `before/harpoon.tsv` 时加 `--compare` |
 | 反握、转向、收招、连击、脚位历史污染 | `node check-flow.cjs <输出目录> --compare` |
 | 六纹章与收割者、漫游者 | `check-six.cjs`、`check-impact.cjs`。各自的旧版对照开关有特定基准 |
 | 移动、鞋底、尾巴和过图 | `check-stride.cjs`、`check-landing.cjs`、`check-transitions.cjs`、`check-single.cjs` |
 | 攻击距离、长针、刀光 | `check-reach.cjs`、`check-crests.cjs`、`check-weapons.cjs`、`check-reaper.cjs`，图集版加 `--table --paged` |
 
 v0.6.10 的 `check-flow.cjs` 读取 `checks/`，比较时在 `before/` 放 v0.6.9 的 `flow.tsv`、`reverse.tsv`、`six.tsv`、`six-gear.tsv`、`six-joins.tsv`、`impact.tsv`、`impact-joins.tsv`。预期 1,712 条衔接路径、84,796 次采样和 13,056 次同帧复查。重放后对照握点、鞋底、镜像、角度与峰值。检查报告是否真正包含图集恢复和重挂，缺 `checks/pages.tsv` 时这项探针会跳过。
+
+飞针专项可在 `checks` 放置 `harpoon-only.flag`。旧版对照允许复现反握，新版加 `require-guard.flag` 检查同帧切换。完整回放前移出单项标记，确认日志记录 192 条路径和 88 组 F8 切换，并核对两档、两侧剑尖和正反接回。
 
 ## 交付
 
