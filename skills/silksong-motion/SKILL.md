@@ -1,34 +1,41 @@
 ---
 name: silksong-motion
-description: 维护《空洞骑士：丝之歌》拉普兰德双皮肤模组。用于核验 Stitchwork 安装包、定位握剑换手和刀光偏移、空中抽动、失心蕾丝特殊动作、Spine 骨骼与遮挡问题，以及整理新版本的测试证据和发布说明。
+description: 维护《空洞骑士：丝之歌》拉普兰德实时骨骼版和旧双皮肤版模组，或用用户提供的 Spine 素材适配新角色。用于查换手、刀光偏移、空中反握、反跑抽动、场景穿帮，核对 Stitchwork 安装包、测试证据与 GitHub 发布内容。
 ---
 
 # 丝之歌角色动作与换装
 
-先读[项目复盘](references/experience.md)，核对实际版本、素材和测试范围。v0.5.11 仅收割者纹章经过人工实测，未发现问题。其他纹章尚待玩家确认。
+先确定要处理的是玩家安装包、完整开发工程还是公开源码。保持原游戏的时钟、输入、事件、循环、伤害与碰撞。根据当前任务的授权分别处理修改、部署和公开发布。
 
-## 玩家安装包
+## 选择入口
 
-从技能目录运行下列命令。将安装 ZIP 和同一 Release 的 SHA256SUMS.txt 放在一起，使用 Python 3.9 以上版本，无需安装依赖。把示例路径替换为实际目录。
+- **原皮实时版**。有 `LapplandMotionLive.dll`、`LapplandDefault.lsr` 和 `LapplandPages.lpa`。读[实时动作复盘](references/runtime.md)，从实际片段、帧内进度、姿势修正和最终渲染结果排查。v0.6.10 中两档 F8 都保留空中正握。
+- **新角色或新骨架**。读[移植清单](references/porting.md)。先验证素材版本和附件归属，再做一个能从起步、腾空、出招接回移动的闭环。不要直接套用拉普兰德的骨号和双剑逻辑。
+- **双皮肤版与特殊场景**。v0.5.11 及更早版本以离线出图为主。读[双皮肤项目复盘](references/experience.md)定位握点、图层、刀光和场景对象。需要历史生成脚本或贴图寻址方法时再读[动作制作与排错](references/motion.md)。
 
-```powershell
-python scripts/verify_release.py "下载目录/Silksong-Lappland-v0.5.11.zip"
-python scripts/verify_release.py "下载目录/Silksong-Lappland-v0.5.11.zip" --game "游戏根目录"
-```
+## 只读核验
 
-工具只读检查哈希、ZIP 路径、文件完整性、双皮肤清单及三个插件。指定游戏目录后逐文件比对已安装副本。它不会识别多余的旧文件或证明游戏已经加载。另查旧图、Stitchwork 启用项和本次运行日志。
-
-## 完整开发工程
-
-仅在有原始素材、动画索引和版本输出的完整工程中使用以下命令。GitHub 源码快照与玩家安装包均不含这些本机输入。检查工具使用 Node.js 内置模块。
+以下命令在本技能目录运行。玩家 ZIP 与同版 `SHA256SUMS.txt` 放在一起，使用 Python 3.9+。去掉 `--game` 可单独验包。比较占用时使用两份游戏 ZIP，不要传入技能 ZIP。
 
 ```powershell
-node scripts/inspect.cjs --project "工程根目录" --game "游戏根目录" --version 0.5.11 --hash
-node scripts/inspect.cjs --project "工程根目录" --library 收割者 --clip SlashAlt
-node scripts/inspect.cjs --project "工程根目录" --library SpriteRenderer
+python scripts/verify_release.py "下载目录/Silksong-Lappland-v0.6.10-Default.zip" --game "游戏根目录"
+python scripts/compare_packages.py "下载目录/Silksong-Lappland-v0.5.11.zip" "下载目录/Silksong-Lappland-v0.6.10-Default.zip"
 ```
 
-- 收集动作前后顺序、服装、纹章、方向和场景。检查片段帧位、贴图地址、跨库共享和独立渲染层。详见[动作制作与排错](references/motion.md)，其中早期版本脚本仅供追溯。
-- 按当前版本入口和导入关系定位实现。用前后帧复现后再改动，保留原输入、事件、碰撞与时序。对两套服装的左右朝向和空地状态做回归，同时检查共用地址涉及的其他纹章。
-- 涉及部署时先确认任务授权和游戏退出状态，保留可回退备份。仅更新本模组目录，保留其他模组、配置和存档。发布前排除个人路径、原始素材、游戏文件、备份、密钥及日志。
-- 回复时分别列明改动、实测范围、自动化验证和未覆盖项。在仓库首页、Release 和包内说明中保持相同的测试范围。
+核验覆盖预期文件和校验和。旧文件残留、启用状态与本次实际加载需要另外检查。比较脚本只统计 ZIP 目录中的文件逻辑长度，分开报告整包下载量、原皮加插件和独立动作图数。
+
+## 查完整开发工程
+
+用 Node.js 读取本地输出。公开源码和玩家包缺少完整工程索引。无版本参数时按数字选择最高的已识别清单，核对输出版本、启用项和插件后再定位。动作查询需要对应的构建数据，实时版可用 `--runtime` 指定含 `export.json` 与 `single.json` 的目录。
+
+```powershell
+node scripts/inspect.cjs --project "完整工程" --game "游戏根目录" --hash
+node scripts/inspect.cjs --project "完整工程" --version 0.6.10 --library 野兽 --clip UpSlash
+node scripts/inspect.cjs --project "完整工程" --version 0.5.11 --library 收割者 --clip SlashAlt
+```
+
+## 判断修复是否成立
+
+还原「前一动作 → 中断时刻 → 后一动作」，标出纹章、朝向、空地、披风、装备和 F8。先用旧插件复现，再用相同输入对照。检查另一朝向、同帧保持、提前或延后一帧中断，以及改变前置姿势后重播。攻击期间核验握点、鞋底与剑尖，收招关注切换处最大跳变，特殊场景检查独立渲染层。
+
+交付时把离线检查、Unity 隔离回放、安装文件一致性、实际启动和玩家实战分开写。**此前只有收割者经过人工实测。** v0.6.10 的衔接数据来自隔离回放。后续版本按新增证据更新结论。发布技能时只打包公开技能目录，排除本机路径、原始素材、凭据、日志、备份和存档。

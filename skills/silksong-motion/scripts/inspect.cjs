@@ -9,22 +9,23 @@ const check=(ok,message)=>{if(!ok)throw new Error(message)};
 const pair={base:['默认','Lappland_Default'],boc:['典雅厄兆','Lappland_ElegantOmen']};
 const languages={Knight:'猎人',Scythe:'收割者',Dagger:'漫游者','Drill Lance':'建筑师',Whip:'女巫',Shaman:'萨满',Warrior:'野兽',Seafarer:'Seafarer'};
 const help=[
- 'node inspect.cjs [--project 工程根目录] [--game 游戏目录] [--version 0.5.11] [--hash]',
- '  --find "Needolin"  按名称片段列出匹配项。--clip "Dash To Idle" 显示精确动作的原帧位和两套路径。',
+ 'node inspect.cjs [--project 工程根目录] [--game 游戏目录] [--version 0.6.10] [--hash]',
+ '  --find "Needolin"  按名称片段列出匹配项。--clip "Dash To Idle" 查看轨道或旧版原帧位。',
  '  --library Dagger   按完整库名、纹章英文代号或中文名筛选。单独使用会列出库内条目。',
- '  --hash             计算本地两个发布 ZIP 的 SHA-256 并与清单比较。不会启动游戏或写入文件。',
- '无参数时按最高已生成版本比对清单报告。已安装的版本和启用状态单列。输出为 JSON。'
+ '  --runtime 目录      从 export.json 与 single.json 查询实时版动作。默认使用相应的 tmp/spine… 目录。',
+ '  --hash             核验发布 ZIP。指定 --game 时另查实时三件套。不会启动游戏或写入文件。',
+ '无参数时按最高可识别的输出版本报告。已安装的版本和启用状态单列。输出为 JSON。'
 ].join('\n');
 function options(argv){
  const opt={};
  for(let i=0;i<argv.length;i++){
-   const arg=argv[i];check(/^--(help|hash|project|game|version|library|find|clip)$/.test(arg),'未知参数 '+arg);
+   const arg=argv[i];check(/^--(help|hash|project|game|runtime|version|library|find|clip)$/.test(arg),'未知参数 '+arg);
    const k=arg.slice(2);check(!(k in opt),'参数重复 '+arg);
    if(k==='help'||k==='hash')opt[k]=true;
    else {const value=argv[++i];check(value?.trim()&&!value.startsWith('--'),'缺少参数值 '+arg);opt[k]=value.trim()}
  }
  check(!(opt.find&&opt.clip),'--find 和 --clip 选一个');
- if(opt.version)check(/^\d+\.\d+\.\d+$/.test(opt.version),'版本号应为数字三段，例如 0.5.11');
+ if(opt.version)check(/^\d+\.\d+\.\d+(?:\.\d+)?$/.test(opt.version),'版本号应为数字三或四段，例如 0.6.10');
  return opt;
 }
 function locate(opt){
@@ -34,7 +35,7 @@ function locate(opt){
  check(project,'未找到 SilksongMotion。请用 --project 指定工程根目录');
  return fs.realpathSync.native(path.resolve(project));
 }
-function install(game,version,warn){
+function install(game,version,warn,live=false){
  const file=join(game,'BepInEx/config/Stitchwork/packs.txt');
  const enabled=exists(file)?read(file).split(/\r?\n/).filter(l=>l.startsWith('+|')).map(l=>l.split('|')):null;
  const details={game,configFound:enabled!==null,enabledCount:enabled?.length??null,skins:{}};
@@ -47,7 +48,9 @@ function install(game,version,warn){
    if(active)on++;
    details.skins[id]={version:meta?.version??null,enabled:active};
    if(meta&&(meta.name!=='拉普兰德 · '+name||meta.author!=='Local'))warn.push(name+' 的清单身份与项目不一致');
-   if(meta?.version!==version)warn.push(name+'的本机版本与所选输出不同或未安装');
+   if(live&&id==='boc'){
+     if(meta||active)warn.push('检测到典雅厄兆，实时原皮版请勿混装旧皮肤');
+   }else if(meta?.version!==version)warn.push(name+'的本机版本与所选输出不同或未安装');
  }
  if(!enabled)warn.push('未读取到游戏的 packs.txt。可用 --game 指定游戏根目录');
  else if(on!==1)warn.push('启用的拉普兰德服装数量异常，核实玩家选择及配置路径');
@@ -152,12 +155,98 @@ function lookup(live,opt,maps){
  }
  return out;
 }
+// A packed skeleton and its scene atlas have different indices. Only use
+// motion tracks from a local export whose rig hash matches this release.
+function runtimeTracks(folder,meta,opt,warn){
+ const file=join(folder,'export.json');
+ if(!exists(file)){
+   warn.push('没有对应的 export.json。请用 --runtime 指定完整工程的构建输出目录');
+   return null;
+ }
+ const data=json(file),rig='BepInEx/plugins/LapplandMotionLive/LapplandDefault.lsr';
+ check(meta.hashes[rig]&&meta.hashes[rig].toLowerCase()===data.sha256?.toLowerCase(),
+   '骨架哈希不一致，拒绝把其他版本的动作索引套用到这个安装包');
+ const crests={1:'猎人',2:'漫游者',3:'野兽',4:'萨满',5:'野兽',6:'建筑师',7:'女巫',8:'Seafarer',
+               9:'建筑师',10:'建筑师',11:'女巫',12:'收割者'};
+ const aliases={1:'Hunter',2:'Wanderer',3:'Beast',4:'Shaman',5:'Rage',6:'Architect',7:'Witch',8:'Seafarer',
+                9:'Architect',10:'Architect',11:'Witch',12:'Reaper'};
+ const rows=[];
+ for(const bank of ['motions','tools','cloakless']){
+   for(const [clip,frames,fps] of data[bank]||[])
+     rows.push({bank,library:bank==='cloakless'?'Hornet Cloakless Anim':'Knight',clip,frames,fps});
+ }
+ for(const bank of ['attacks','extra','weapons','reaper']){
+   for(const [id,clip,route,frames,fps,library] of data[bank]||[])
+     rows.push({bank,library:library||(id===2?'Hornet CrestWeapon Dagger Anim':'Knight'),
+       crest:crests[id],id,clip,route,frames,fps});
+ }
+ const single=join(folder,'single.json');
+ if(data.extended&&exists(single)){
+   const extra=json(single).extended;
+   check(extra.length===data.extended&&extra.reduce((n,row)=>n+row[2],0)===data.extraSlots,'扩展动作索引不完整');
+   for(const [library,clip,frames] of extra)rows.push({bank:'extended',library,clip,frames});
+ }else if(data.extended)warn.push('缺少 single.json，结果不包括扩展动作');
+ const matches=rows.filter(row=>{
+   const alias=row.library.match(/^Hornet CrestWeapon (.+) Anim$/)?.[1];
+   const ids=[row.library,alias,row.crest,aliases[row.id]].filter(Boolean).map(n=>n.toLowerCase());
+   return (!opt.library||ids.includes(opt.library.toLowerCase()))&&
+     (!opt.clip||row.clip.toLowerCase()===opt.clip.toLowerCase())&&
+     (!opt.find||row.clip.toLowerCase().includes(opt.find.toLowerCase()));
+ });
+ return {tracks:rows.length,frames:rows.reduce((n,r)=>n+r.frames,0),matches};
+}
+async function inspectLive(root,folder,game,opt){
+ const meta=json(join(folder,'文件校验.json')),warnings=[],problems=[];
+ check(path.basename(folder)==='Lappland-'+meta.version,'输出目录与实时清单版本不一致');
+ const keys=Object.keys(meta.hashes);
+ const rig='BepInEx/plugins/LapplandMotionLive/';
+ check(keys.length===meta.count&&['LapplandMotionLive.dll','LapplandDefault.lsr','LapplandPages.lpa'].every(
+   file=>/^[a-f0-9]{64}$/i.test(meta.hashes[rig+file])),'实时文件清单缺失或不完整');
+ const file='Silksong-Lappland-v'+meta.version+'-Default.zip',archive=join(folder,file);
+ const status={file,exists:exists(archive),sha256Matches:null};
+ if(!status.exists)problems.push('缺少实时版安装包');
+ if(opt.hash&&status.exists){
+   const sums=join(folder,'SHA256SUMS.txt');
+   const rows=exists(sums)?read(sums).trim().split(/\r?\n/).map(l=>l.trim().split(/\s+\*?/)).filter(r=>r[1]===file):[];
+   check(rows.length===1&&/^[a-f0-9]{64}$/i.test(rows[0][0]),'请提供同版 SHA256SUMS.txt');
+   status.sha256Matches=await digest(archive)===rows[0][0].toUpperCase();
+   if(!status.sha256Matches)problems.push('安装包 SHA-256 不匹配');
+ }
+ const report={project:root,output:folder,version:meta.version,format:'live',archives:{base:status},
+   installed:game?install(path.resolve(game),meta.version,warnings,true):null,
+   files:keys.length,bytes:meta.total,standaloneClips:keys.filter(k=>k.includes('/Clips/')&&k.endsWith('.png')).length,
+   warnings,problems};
+ if(report.installed){
+   const folder=report.installed.game;
+   const required=['LapplandMotionLive.dll','LapplandDefault.lsr','LapplandPages.lpa'];
+   report.installed.runtime={};
+   for(const file of required){
+     const path=join(folder,rig,file),found=exists(path);
+     const ok=opt.hash&&found?await digest(path)===meta.hashes[rig+file].toUpperCase():null;
+     report.installed.runtime[file]={exists:found,sha256Matches:ok};
+     if(!found||ok===false)warnings.push('缺失或版本不符 '+file);
+   }
+   if(exists(join(folder,'BepInEx/plugins/LapplandAir/LapplandAir.dll')))warnings.push('检测到旧版 LapplandAir');
+ }
+ if(opt.clip||opt.library||opt.find||opt.runtime){
+   const where=opt.runtime||join(root,'tmp','spine'+meta.version.replace(/^0\./,'').replace(/\./g,''));
+   const result=runtimeTracks(where,meta,opt,warnings);
+   if(result){
+     const {matches,...index}=result;report.index=index;report.matches=matches;
+     if(!matches.length)warnings.push('实时索引没有匹配项，请另查场景图集和独立渲染层');
+   }else problems.push('未执行实时动作查询');
+ }
+ console.log(JSON.stringify(report,null,2));
+ if(problems.length)process.exitCode=2;
+}
 async function main(){
  const opt=options(process.argv.slice(2));
  if(opt.help){console.log(help);return}
  const root=locate(opt),dir=join(root,'output'),game=opt.game||process.env.SILKSONG_GAME_ROOT;
- const releases=fs.readdirSync(dir).filter(n=>/^Lappland-\d+\.\d+\.\d+$/.test(n)).sort((a,b)=>b.localeCompare(a,'en',{numeric:true}));
- const name=opt.version?'Lappland-'+opt.version:releases.find(n=>exists(join(dir,n,'版本比对.json')));
+ const releases=fs.readdirSync(dir).filter(n=>/^Lappland-\d+\.\d+\.\d+(?:\.\d+)?$/.test(n)).sort((a,b)=>b.localeCompare(a,'en',{numeric:true}));
+ const name=opt.version?'Lappland-'+opt.version:releases.find(n=>exists(join(dir,n,'文件校验.json'))||exists(join(dir,n,'版本比对.json')));
+ if(name&&exists(join(dir,name,'文件校验.json')))return inspectLive(root,join(dir,name),game,opt);
+ check(!opt.runtime,'--runtime 只适用于实时版');
  check(name&&exists(join(dir,name,'版本比对.json')),'没有找到版本比对清单，检查 --version 和 output 目录');
  const folder=join(dir,name),meta=json(join(folder,'版本比对.json'));
  check(name==='Lappland-'+meta.version,'版本目录与版本比对清单不一致');

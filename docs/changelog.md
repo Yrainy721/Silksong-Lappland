@@ -2,6 +2,13 @@
 
 [返回首页](../README.md) · [已知问题](known-issues.md)
 
+## [v0.6.10 · 双剑前置与收招衔接](https://github.com/Yrainy721/Silksong-Lappland/releases/tag/v0.6.10)
+
+- 普通跳跃、短跳和下落时双剑一高一低朝前，二段跳翻身时收拢。空中左右转向不再突然反握。收割者上劈保留后上方的出剑轨迹。
+- 攻击切回空中、跑步、停步或冲刺时，沿用刚显示的握点和剑尖。连续出招保留肩腰惯性，下一击仍按原来的时机出手。
+- 修正攻击后立即反跑偶尔读回旧脚位的问题。保留两档 F8 状态提示。
+- [对比旧版逐帧贴图和实时骨骼](workflow.md) · [动作排查与新角色适配技能](../skills/silksong-motion/SKILL.md)
+
 ## [v0.6.9 · 八纹章攻击增强](https://github.com/Yrainy721/Silksong-Lappland/releases/tag/v0.6.9)
 
 - 为猎人、野兽、萨满、建筑师、女巫和 Seafarer 增强 104 条攻击轨道与 31 条配套动作，含空中及狂怒变体。

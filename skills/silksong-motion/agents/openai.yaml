@@ -1,4 +1,4 @@
 interface:
   display_name: "丝之歌角色动作与换装"
-  short_description: "维护拉普兰德双皮肤，定位动作穿帮，验证并部署丝之歌资源包"
-  default_prompt: "使用 $silksong-motion 检查当前版本，按我的反馈修复《丝之歌》拉普兰德的动作并验证两套皮肤。"
+  short_description: "适配实时骨骼与新角色，排查双剑和移动衔接，核验丝之歌模组"
+  default_prompt: "使用 $silksong-motion 核对当前版本，定位《丝之歌》角色动作的衔接问题，并区分隔离回放和实战验证。"

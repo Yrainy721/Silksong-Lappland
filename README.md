@@ -2,23 +2,31 @@
 
 # 丝之歌 × 拉普兰德
 
-**[下载 v0.6.9 · 原皮实时骨骼版 · 156 MiB](https://github.com/Yrainy721/Silksong-Lappland/releases/download/v0.6.9/Silksong-Lappland-v0.6.9-Default.zip)**
+**[下载 v0.6.10 · 原皮实时骨骼版 · 156 MiB](https://github.com/Yrainy721/Silksong-Lappland/releases/download/v0.6.10/Silksong-Lappland-v0.6.10-Default.zip)**
 
-[典雅厄兆与原皮双皮肤版 · v0.5.11](https://github.com/Yrainy721/Silksong-Lappland/releases/tag/v0.5.11)　·　[更新记录](docs/changelog.md)　·　[反馈问题](https://github.com/Yrainy721/Silksong-Lappland/issues/new)
+[双皮肤版 · v0.5.11](https://github.com/Yrainy721/Silksong-Lappland/releases/tag/v0.5.11)　·　[新旧工作流对比](docs/workflow.md)　·　[更新记录](docs/changelog.md)　·　[反馈问题](https://github.com/Yrainy721/Silksong-Lappland/issues/new)
 
 </div>
 
 拉普兰德带着双剑进入纺织者的世界。实时骨骼驱动跑跳与八个纹章的攻击，搭配角色血量头像、挥剑特效和标题画面。保留游戏原有的操作、攻击判定、语音与过场动画。
 
-**按 F8 切换动作增强**，右上角会显示当前状态。本版新增六个纹章的攻击增强。试试野兽狂怒时的前扑，或 Seafarer 钩住目标后的回拉。
+## v0.6.10 · 双剑收在身前
+
+起跳时，亮剑抬起，暗剑护住前下方。二段跳翻身时双剑跟着身体收拢，下落接上劈时，副手不用再从背后翻回来。连斩后立刻反跑，手腕和剑尖也会从刚才的位置接着动。
+
+**按 F8 切换动作增强**，右上角显示当前状态。空中正握在两档都保留，打开增强可看到转向时的惯性与攻击后的收势。
+
+### 更少的贴图，更顺的衔接
+
+旧版提前把姿势画成透明图片，新版在游戏里按动作进度计算关节位置，剩余贴图合并读取。和 v0.5.11 相比，按同一套原皮及所需插件统计，解压后的文件总量从 **215.0 MiB 降至 185.8 MiB**。Stitchwork 单独读取的动作图从 **5,512 张降至 606 张**。[查看工作流、实测数据与统计口径](docs/workflow.md)
 
 ## 安装
 
 测试环境为 Windows 版《空洞骑士：丝之歌》1.1.33404、BepInEx 5.4.23.4 和 Stitchwork 0.9.2。请先装好两个前置，确认能打开 Stitchwork 皮肤列表。
 
 1. 退出游戏，在 Steam 里选择「管理 → 浏览本地文件」。**从旧版升级时，请先按下方说明移出旧文件。**
-2. 解压 `Silksong-Lappland-v0.6.9-Default.zip`，将 `Packs` 和 `BepInEx` 合并到游戏主程序所在目录。
-3. 启动游戏，在 Stitchwork 中启用「拉普兰德 · 默认」。v0.6.9 仅含原皮，请勿与双皮肤版混装。
+2. 解压 `Silksong-Lappland-v0.6.10-Default.zip`，将 `Packs` 和 `BepInEx` 合并到游戏主程序所在目录。
+3. 启动游戏，在 Stitchwork 中启用「拉普兰德 · 默认」。v0.6.10 仅含原皮，请勿与双皮肤版混装。
 
 <details>
 <summary><strong>升级、回退与卸载</strong></summary>
@@ -36,7 +44,7 @@
 
 ## 纹章适配情况
 
-**只有收割者经过人工实测。** 其余七个纹章仅通过隔离回放，实战表现待确认。
+**此前只有收割者经过人工实测。** v0.6.10 的新衔接已做八纹章隔离回放，实战手感待确认。
 
 | 纹章 | 适配重点 |
 | --- | --- |
@@ -62,6 +70,6 @@
 
 ---
 
-[开发与校验](DEVELOPMENT.md) · [动作制作复盘](skills/silksong-motion/references/experience.md) · [Codex 技能](skills/silksong-motion/SKILL.md)
+[开发与校验](DEVELOPMENT.md) · [实时动作复盘](skills/silksong-motion/references/runtime.md) · [Codex 技能说明](skills/silksong-motion/SKILL.md) · [下载技能 ZIP](https://github.com/Yrainy721/Silksong-Lappland/releases/download/v0.6.10/silksong-motion.zip)
 
 非官方同人模组。角色与原作相关权利归各自权利人所有。
