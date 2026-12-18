@@ -28,7 +28,7 @@ namespace Lappland.Live {
         struct End {
             public Vector2 x,y;
             public float weight;
-            public End(BinaryReader r){
+            public End(RigReader r){
                 x=new Vector2(r.ReadSingle(),r.ReadSingle());
                 y=new Vector2(r.ReadSingle(),r.ReadSingle());
                 weight=r.ReadSingle();
@@ -40,7 +40,7 @@ namespace Lappland.Live {
         readonly int[] indices;
         readonly float[] material;
         readonly End start,end;
-        public Blade(BinaryReader r,int size){
+        public Blade(RigReader r,int size){
             int count=r.ReadUInt16();
             if(count<1||count>size)throw new InvalidDataException("Blade count");
             indices=new int[count];material=new float[count];

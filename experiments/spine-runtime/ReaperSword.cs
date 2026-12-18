@@ -13,7 +13,7 @@ namespace Lappland.Live {
         public readonly string effect;
         public readonly float rate,delay;
         readonly Control[] curve;
-        public ReaperGuide(BinaryReader reader){
+        public ReaperGuide(RigReader reader){
             effect=SkeletonBank.Text(reader);
             rate=reader.ReadSingle();delay=reader.ReadSingle();
             int n=reader.ReadByte();
@@ -49,7 +49,7 @@ namespace Lappland.Live {
         struct Anchor {
             int a,b,c;
             float s,t,r;
-            public Anchor(BinaryReader reader,int size){
+            public Anchor(RigReader reader,int size){
                 a=reader.ReadUInt16();s=reader.ReadSingle();
                 b=reader.ReadUInt16();t=reader.ReadSingle();
                 c=reader.ReadUInt16();r=reader.ReadSingle();
@@ -67,7 +67,7 @@ namespace Lappland.Live {
         }
         readonly Anchor grip,tip;
         readonly Vertex[] vertices;
-        public ReaperSword(BinaryReader reader,int size){
+        public ReaperSword(RigReader reader,int size){
             grip=new Anchor(reader,size);tip=new Anchor(reader,size);
             int count=reader.ReadUInt16();
             if(count<3||count>size)throw new InvalidDataException("Reaper sword size");

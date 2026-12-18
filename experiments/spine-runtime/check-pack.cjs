@@ -5,6 +5,7 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
 const [dest,game]=process.argv.slice(2);
 if(!dest||!game)throw Error('Usage: node check-pack.cjs <output directory> <game directory>');
 const plan=JSON.parse(fs.readFileSync(path.join(dest,'export.json'),'utf8'));
+if(plan.extended&&!process.argv.includes('--offline'))throw Error('v0.6.6 has no Air overlay. Use check-single.cjs for the runtime or --offline against the 0.5.11 baseline.');
 const covered=new Set(plan.airAddresses);
 const clips=[...plan.motions,...plan.tools,...plan.cloakless];
 assert.equal(clips.length,plan.clips);

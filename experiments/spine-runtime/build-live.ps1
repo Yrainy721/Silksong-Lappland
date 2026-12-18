@@ -4,12 +4,13 @@ param(
     [Parameter(Mandatory=$true)][string]$DevelopmentRoot,
     [string]$OutputRoot,
     [string]$Python,
-    [switch]$WithProbe
+    [switch]$WithProbe,
+    [switch]$ReuseRig
 )
 $ErrorActionPreference='Stop'
 $game=(Resolve-Path -LiteralPath $GameRoot).Path
 $dev=(Resolve-Path -LiteralPath $DevelopmentRoot).Path
-if(!$OutputRoot){$OutputRoot=Join-Path $dev 'tmp\spine605'}
+if(!$OutputRoot){$OutputRoot=Join-Path $dev 'tmp\spine606'}
 $dest=[IO.Path]::GetFullPath($OutputRoot)
 if($dest -eq $game -or $dest.StartsWith($game+'\',[StringComparison]::OrdinalIgnoreCase)){
     throw 'Build outside the game directory'
@@ -27,6 +28,7 @@ $refs=@(
     'TeamCherry.SharedUtils','Assembly-CSharp','netstandard'
 ) | ForEach-Object {"/reference:$managed\$_.dll"}
 $refs+="/reference:$game\BepInEx\core\BepInEx.dll"
+$refs+="/reference:$game\BepInEx\core\0Harmony.dll"
 $flags=@('/nologo','/noconfig','/nostdlib','/optimize+','/target:library','/utf8output')
 $oldDev=$env:SILKSONG_MOTION_ROOT
 $oldOut=$env:LAPPLAND_LIVE_OUTPUT
@@ -35,10 +37,12 @@ try{
     $env:LAPPLAND_LIVE_OUTPUT=$dest
     Push-Location -LiteralPath $dev
     try{
+        if(!$ReuseRig){
         & $Python -B "$PSScriptRoot\measure.py" $game $dest
         if($LASTEXITCODE){throw 'Attack measurement failed'}
         & node "$PSScriptRoot\export.cjs"
         if($LASTEXITCODE){throw 'Skeleton export failed'}
+        }
     }finally{Pop-Location}
 }finally{
     $env:SILKSONG_MOTION_ROOT=$oldDev
@@ -46,7 +50,7 @@ try{
 }
 $stats=Get-Content -LiteralPath "$dest\export.json" -Raw -Encoding UTF8|ConvertFrom-Json
 if((Get-FileHash -LiteralPath $rig).Hash -ne $stats.sha256){throw 'Pose data mismatch'}
-& $compiler $flags $refs "/out:$live" "/resource:$rig,LapplandDefault.lsr" "$PSScriptRoot\SkeletonBank.cs" "$PSScriptRoot\SpinCore.cs" "$PSScriptRoot\ReaperSword.cs" "$PSScriptRoot\AttackSelector.cs" "$PSScriptRoot\PackAir.cs" "$PSScriptRoot\LapplandMotionLive.cs"
+& $compiler $flags $refs "/out:$live" "$PSScriptRoot\SkeletonBank.cs" "$PSScriptRoot\SpinCore.cs" "$PSScriptRoot\ReaperSword.cs" "$PSScriptRoot\AttackSelector.cs" "$PSScriptRoot\MotionDynamics.cs" "$PSScriptRoot\ScenePages.cs" "$PSScriptRoot\LapplandMotionLive.cs"
 if($LASTEXITCODE){throw 'Live build failed'}
 Get-FileHash -LiteralPath $live
 
@@ -57,9 +61,12 @@ if($WithProbe){
     [void][IO.Directory]::CreateDirectory($shots)
     $list=@($shots)+@($stats.motions|ForEach-Object {$_[0]})
     [IO.File]::WriteAllLines("$checks\Live600.txt",[string[]]$list,[Text.UTF8Encoding]::new($false))
+    $single=Get-Content -LiteralPath "$dest\single.json" -Raw -Encoding UTF8|ConvertFrom-Json
+    $extraClips=@($single.extended | ForEach-Object { $_ -join [char]9 })
+    [IO.File]::WriteAllLines("$checks\extended.tsv",[string[]]$extraClips,[Text.UTF8Encoding]::new($false))
     & node "$PSScriptRoot\fixture.cjs" $dest
     if($LASTEXITCODE){throw 'Test vectors failed'}
-    & $compiler $flags $refs "/out:$checks\LapplandLiveProbe.dll" "/reference:$live" "$PSScriptRoot\LiveProbe.cs" "$PSScriptRoot\AttackProbe.cs" "$PSScriptRoot\CrestProbe.cs" "$PSScriptRoot\WeaponProbe.cs" "$PSScriptRoot\ReaperProbe.cs" "$PSScriptRoot\PackProbe.cs"
+    & $compiler $flags $refs "/out:$checks\LapplandLiveProbe.dll" "/reference:$live" "$PSScriptRoot\LiveProbe.cs" "$PSScriptRoot\AttackProbe.cs" "$PSScriptRoot\CrestProbe.cs" "$PSScriptRoot\WeaponProbe.cs" "$PSScriptRoot\ReaperProbe.cs" "$PSScriptRoot\PackProbe.cs" "$PSScriptRoot\PackAir.cs" "$PSScriptRoot\DynamicsProbe.cs" "$PSScriptRoot\PageProbe.cs"
     if($LASTEXITCODE){throw 'Test probe build failed'}
     Get-FileHash -LiteralPath "$checks\LapplandLiveProbe.dll"
 }

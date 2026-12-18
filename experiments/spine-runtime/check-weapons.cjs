@@ -6,7 +6,7 @@ const {groups,modes,reference}=require('./weapon-spec.cjs');
 const dir=path.resolve(process.argv[2]);
 const read=f=>fs.readFileSync(path.join(dir,f),'utf8').trim();
 const manifest=JSON.parse(read('export.json')),shapes=JSON.parse(read('ranges.json'));
-const trace=JSON.parse(read('weapons.json')),log=read('base-LapplandQA.log');
+const trace=JSON.parse(read('weapons.json')),log=read(process.argv.includes('--paged')?'paged-LapplandQA.log':'base-LapplandQA.log');
 const multiplier=log.match(/Long needle multiplier ([\d.]+) ([\d.]+)/);
 assert(multiplier,'Missing live tool multipliers');
 const needle=multiplier.slice(1).map(Number);

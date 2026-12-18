@@ -5,7 +5,7 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
 const dir=path.resolve(process.argv[2]);
 const text=name=>fs.readFileSync(path.join(dir,name),'utf8').trim();
 const read=name=>JSON.parse(text(name));
-const log=text('base-LapplandQA.log');
+const log=text(process.argv.includes('--paged')?'paged-LapplandQA.log':'base-LapplandQA.log');
 const data=read('export.json'),profiles=read('ranges.json'),{trace,spins}=read('crests.json');
 const groups=['','','','Warrior','Shaman','Rage'];
 const refs=['','NormalSlashObject','AlternateSlashObject','UpSlashObject','DownSlashObject',

@@ -7,7 +7,7 @@ const read=file=>fs.readFileSync(path.join(root,file),'utf8').trim();
 const json=f=>JSON.parse(read(f));
 const lines=f=>read('checks/'+f+'.tsv').split(/\r?\n/).map(s=>s.split('\t'));
 const build=json('export.json'),profiles=json('ranges.json').Reaper;
-const trace=json('reaper.json'),log=read('base-LapplandQA.log');
+const trace=json('reaper.json'),log=read(process.argv.includes('--paged')?'paged-LapplandQA.log':'base-LapplandQA.log');
 const mult=log.match(/Long needle multiplier ([\d.]+) ([\d.]+)/);
 assert(mult,'No in-game Longneedle multiplier');
 const tool=mult.slice(1).map(Number);

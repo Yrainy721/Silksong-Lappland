@@ -8,7 +8,7 @@ namespace Lappland.Live {
     internal sealed class SpinCore {
         readonly int[] core,body;
         readonly Blade left,right;
-        static int[] Ranges(BinaryReader r,int size){
+        static int[] Ranges(RigReader r,int size){
             int count=r.ReadUInt16();
             if(count<1||count>size)throw new InvalidDataException("Spin core");
             var data=new int[count*2];
@@ -20,7 +20,7 @@ namespace Lappland.Live {
             }
             return data;
         }
-        public SpinCore(BinaryReader r,int size){
+        public SpinCore(RigReader r,int size){
             left=new Blade(r,size);right=new Blade(r,size);
             core=Ranges(r,size);body=Ranges(r,size);
         }

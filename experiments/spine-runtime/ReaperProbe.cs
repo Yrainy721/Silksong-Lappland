@@ -221,7 +221,8 @@ public sealed partial class LapplandQA600 {
                     float skew=u==.25f?-.23f:u==.75f?.18f:0f;
                     float raw=Mathf.Clamp(tickBody+skew,0f,body.frames.Length-.0001f);
                     int i=(int)raw;Set(body,i,flip);
-                    Check(live.Draw(sprite,mr,body,i,raw-i,air,group),"Reaper contact "+d[0]);
+                    Check(live.Draw(sprite,mr,body,i,raw-i,air,group,false,new Vector2(flip?8f:-8f,air?-6f:0f),
+                       flip?1f:-1f,1f/60f),"Reaper contact "+d[0]);
                     var p=WeaponPixels(flip);
                     var pic=Read();
                     int inkGap=Gap(light,p[0].x,p[0].y,flip);

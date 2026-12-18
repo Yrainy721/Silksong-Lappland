@@ -8,6 +8,46 @@ using System.Collections.Generic;
 using UnityEngine;
 
 namespace Lappland.Live {
+    // Mono RigReader reads every value through a stream. A small sliding
+    // window avoids both that overhead and a second copy of the whole bank.
+    internal sealed class RigReader : IDisposable {
+        readonly FileStream stream;
+        readonly byte[] page=new byte[256*1024];
+        int pos,end;
+        public RigReader(string path){
+            if(!BitConverter.IsLittleEndian)throw new NotSupportedException("little endian rig");
+            stream=new FileStream(path,FileMode.Open,FileAccess.Read,FileShare.Read,65536,FileOptions.SequentialScan);
+        }
+        void Refill(int n){
+            int left=end-pos;
+            if(left>0)Buffer.BlockCopy(page,pos,page,0,left);
+            pos=0;end=left;
+            do{
+                int read=stream.Read(page,end,page.Length-end);
+                if(read<=0)throw new EndOfStreamException("Unexpected end of motion data");
+                end+=read;
+            }while(end<n);
+        }
+        public byte ReadByte(){if(pos==end)Refill(1);return page[pos++];}
+        public ushort ReadUInt16(){
+            if(end-pos<2)Refill(2);int k=pos;pos+=2;
+            return (ushort)(page[k]|(page[k+1]<<8));
+        }
+        public int ReadInt32(){if(end-pos<4)Refill(4);pos+=4;return BitConverter.ToInt32(page,pos-4);}
+        public uint ReadUInt32(){return unchecked((uint)ReadInt32());}
+        public float ReadSingle(){if(end-pos<4)Refill(4);pos+=4;return BitConverter.ToSingle(page,pos-4);}
+        public byte[] ReadBytes(int count){
+            var result=new byte[count];int k=0;
+            while(k<count){
+                if(end==pos)Refill(1);
+                int n=Math.Min(count-k,end-pos);
+                Buffer.BlockCopy(page,pos,result,k,n);pos+=n;k+=n;
+            }
+            return result;
+        }
+        public bool Complete {get{return pos==end&&stream.Position==stream.Length;}}
+        public void Dispose(){stream.Dispose();}
+    }
     internal struct Transform2 {
         public float x,y,c,s;
     }
@@ -30,7 +70,7 @@ namespace Lappland.Live {
         public byte[] count;
         public Bind[] binds;
 
-        public Segment(BinaryReader r,int joints) {
+        public Segment(RigReader r,int joints) {
             keys=new Key[joints];
             for(int i=0;i<joints;i++){
                 keys[i]=new Key{x=r.ReadSingle(),y=r.ReadSingle(),a=r.ReadSingle(),
@@ -68,7 +108,7 @@ namespace Lappland.Live {
             if(slot!=influences)throw new InvalidDataException("Missing weight");
         }
 
-        public void Skin(float t,int[] parents,Transform2[] pose,Vector3[] mesh,float sx,float sy) {
+        public void Skin(float t,int[] parents,Transform2[] pose,Vector3[] mesh,float sx,float sy,MotionDynamics motion) {
             for(int i=0;i<pose.Length;i++){
                 Key k=keys[i];
                 float a=k.a+t*k.da,ca=Mathf.Cos(a),sa=Mathf.Sin(a);
@@ -81,6 +121,7 @@ namespace Lappland.Live {
                         c=p.c*ca-p.s*sa,s=p.s*ca+p.c*sa};
                 }
             }
+            if(motion!=null)motion.Apply(pose);
             float scaleX=-orientation*sx/64f, scaleY=-sy/64f;
             int pos=0;
             for(int i=0;i<count.Length;i++){
@@ -98,7 +139,10 @@ namespace Lappland.Live {
         }
     }
     internal sealed class Slot {
-        public string name;
+        public string name,native;
+        public bool Matches(string actual){
+            return String.Equals(actual,name,StringComparison.OrdinalIgnoreCase)||String.Equals(actual,native,StringComparison.OrdinalIgnoreCase);
+        }
         public Strike route;
         public int index;
         public ReaperGuide guide;
@@ -148,31 +192,32 @@ namespace Lappland.Live {
         }
         public int ExtraCount {get{return beast.Count+shaman.Count+rage.Count;}}
         public int[] parents;
+        public MotionDynamics motion;
         public Transform2[] bones;
         public Vector3[] positions,normals;
         public Color32[] colors;
         public Texture2D atlas;
         public int frameCount;
-        internal static string Text(BinaryReader r) {
+        internal static string Text(RigReader r) {
             return Encoding.UTF8.GetString(r.ReadBytes(r.ReadUInt16()));
         }
-        public void Read(){
+        public void Read(string path){
             byte[] png;
             int capacity=0;
-            using(var stream=typeof(SkeletonBank).Assembly.GetManifestResourceStream("LapplandDefault.lsr"))
-            using(var r=new BinaryReader(stream)){
+            using(var r=new RigReader(path)){
                 if(r.ReadUInt32()!=0x3653524c)throw new InvalidDataException("File format");
                 int length=r.ReadInt32();
                 if(length<8||length>16000000)throw new InvalidDataException("Texture");
                 png=r.ReadBytes(length);
                 int n=r.ReadUInt16();
                 if(n!=73)throw new InvalidDataException("Default skeleton");
-                parents=new int[n];bones=new Transform2[n];
+                parents=new int[n];bones=new Transform2[n];string[] names=new string[n];
                 for(int i=0;i<n;i++){
                     parents[i]=r.ReadUInt16()-1;
                     if(parents[i]>=i||parents[i]<-1||(i>0&&parents[i]<0))throw new InvalidDataException("Hierarchy");
-                    Text(r);
+                    names[i]=Text(r);
                 }
+                motion=new MotionDynamics(parents,names);
                 int num=r.ReadUInt16();
                 for(int j=0;j<num;j++){
                     byte crest=r.ReadByte();
@@ -205,6 +250,8 @@ namespace Lappland.Live {
                                 !int.TryParse(cell.name.Substring(1),out cell.anonymous)||cell.anonymous<0)
                                 throw new InvalidDataException("Unexpected anonymous frame");
                         }
+                        int sep=cell.name.LastIndexOf('#');
+                        cell.native=sep>0?cell.name.Substring(0,sep):cell.name;
                         track[f]=cell;
                         int count=r.ReadByte();
                         for(int k=0;k<count;k++){
@@ -220,7 +267,7 @@ namespace Lappland.Live {
                         if(cell.variants[0]==null)throw new InvalidDataException(name+" missing pose");
                     }
                 }
-                if(stream.Position!=stream.Length||capacity<1)throw new InvalidDataException("Rig length");
+                if(!r.Complete||capacity<1)throw new InvalidDataException("Rig length");
             }
             positions=new Vector3[capacity];normals=new Vector3[capacity];colors=new Color32[capacity];
             for(int i=0;i<capacity;i++)normals[i]=Vector3.back;

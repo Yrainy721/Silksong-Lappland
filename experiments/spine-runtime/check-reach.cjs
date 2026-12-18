@@ -11,7 +11,7 @@ const traces=JSON.parse(read('reach.json'));
 const expected=new Map();
 const routes=['','NormalSlashObject','AlternateSlashObject','UpSlashObject','DownSlashObject',
  'AltDownSlashObject','WallSlashObject','DashStab','DashStabAlt','ChargeSlash','RecoilStab'];
-const converted=read('base-LapplandQA.log');
+const converted=read(process.argv.includes('--paged')?'paged-LapplandQA.log':'base-LapplandQA.log');
 const multiplier=converted.match(/Long needle multiplier ([\d.]+) ([\d.]+)/);
 assert(multiplier,'Missing in-game reach factors');
 const k=multiplier.slice(1).map(Number);

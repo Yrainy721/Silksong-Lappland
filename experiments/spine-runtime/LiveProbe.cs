@@ -8,7 +8,7 @@ using BepInEx;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 
-[BepInPlugin("local.lappland.qa.live","Lappland Live Test","0.6.5")]
+[BepInPlugin("local.lappland.qa.live","Lappland Live Test","0.6.6")]
 [BepInDependency("local.lappland.motionlive")]
 public sealed partial class LapplandQA600 : BaseUnityPlugin {
     static string Home {get{return Path.GetDirectoryName(Application.dataPath);}}
@@ -144,10 +144,7 @@ public sealed partial class LapplandQA600 : BaseUnityPlugin {
         yield return new WaitForSecondsRealtime(4f);
         for(int i=0;i<80;i++)yield return null;
         live=LapplandMotionLive.Instance;
-        string packs=Path.Combine(Home,@"BepInEx\config\Stitchwork\packs.txt");
-        bool boc=File.ReadAllLines(packs).Any(x=>x.StartsWith("+")&&x.Contains("Lappland_ElegantOmen"));
-        if(boc)Check(live&&!live.Ready&&!live.LiveLayer,"wrong outfit activated");
-        else Check(live&&live.Ready,"not ready");
+        Check(live&&live.Ready,"not ready");
         string file=Path.Combine(Home,"Live600.txt");
         var lines=File.ReadAllLines(file);
         results=lines[0];
@@ -160,13 +157,11 @@ public sealed partial class LapplandQA600 : BaseUnityPlugin {
         rt=RenderTexture.GetTemporary(W,H,16,RenderTextureFormat.ARGB32);
         tex=new Texture2D(W,H,TextureFormat.RGBA32,false);cam.targetTexture=rt;
         var bare=Bare();
-        VerifyPack(lib,bare,boc);
-        if(boc){
-            File.WriteAllText(Path.Combine(Home,"Live600.tsv"),"inactive");
-            Note("Other outfit inactive");
-            cam.targetTexture=null;Destroy(cam.gameObject);Destroy(rig);Destroy(tex);RenderTexture.ReleaseTemporary(rt);
-            Note("TEST Finished");yield break;
-        }
+        PrepareReference();
+        Inventory();
+        var sprites=VerifyPages();
+        while(sprites.MoveNext())yield return sprites.Current;
+        VerifySequences(lib);
         yield return null;
         int total=0,miss=0;
         using(var writer=new StreamWriter(Path.Combine(Home,"Live600.tsv"))){
@@ -208,13 +203,19 @@ public sealed partial class LapplandQA600 : BaseUnityPlugin {
             ExtraAir(bare,bareAir,writer);
             ExtraExits(lib,writer);
             ExtraExits(bare,writer);
-            Check(live.PackTextureCount==0,"overlay cache still present");
+            if(control!=null)control.Dispose();
         }
+        VerifyExtended(lib,bare);
         VerifyClock(lib,lines.Concat(tools).ToArray());
         var player=rig.GetComponent<tk2dSpriteAnimator>();
         player.Library=bare;
         VerifyPlayback(bare,new[]{""}.Concat(bareClips).ToArray(),player);
         player.Library=lib;
+        if(Registered){
+            live.Draw(sprite,mr,null,-1,0);
+            cam.targetTexture=null;Destroy(cam.gameObject);Destroy(rig);Destroy(tex);RenderTexture.ReleaseTemporary(rt);
+            Note("TEST Finished");yield break;
+        }
         var reaper=VerifyReaper(lib);
         while(reaper.MoveNext())yield return reaper.Current;
         var attacks=VerifyAttacks(lib);

@@ -71,7 +71,7 @@ const {createCanvas}=from('@napi-rs/canvas');
 const {createHash}=require('node:crypto');
 const {nextIndex}=require('./sample.cjs');
 const hash=data=>createHash('sha256').update(data).digest('hex');
-const dest=path.resolve(process.env.LAPPLAND_LIVE_OUTPUT||path.join(root,'tmp/spine605'),'payload');
+const dest=path.resolve(process.env.LAPPLAND_LIVE_OUTPUT||path.join(root,'tmp/spine606'),'payload');
 const wrap=a=>Math.atan2(Math.sin(a),Math.cos(a));
 const rotate=(x,y,a)=>[x*Math.cos(a)-y*Math.sin(a),x*Math.sin(a)+y*Math.cos(a)];
 function local(b,x,y){return rotate(x-b.x,y-b.y,-b.angle)}
@@ -225,7 +225,7 @@ function projected(q,u,v){
  }
  return result;
 }
-const buf=Buffer.alloc(96*1024*1024);
+const buf=Buffer.alloc(175*1024*1024);
 let pos=0;
 function byte(v){assert(Number.isInteger(v)&&v>=0&&v<256);buf.writeUInt8(v,pos++)}
 function word(v){assert(Number.isInteger(v)&&v>=0&&v<65536);pos=buf.writeUInt16LE(v,pos)}
@@ -339,16 +339,16 @@ async function main(){
  assert.equal(selected.size,clips.length);
  const tracks=[];
  Object.assign(stats,{clips:clips.length,frames:0,exits:0,air:0,flipHolds:0,vertices:0,influences:0});
- function body(c){
+ function body(c,solved){
   const slots=c.frames.map((f,i)=>{
    assert((f.index??i)===i);
-   const a=v.variants(set,c,i);
+   const a=Array.isArray(solved)?solved[i]:v.variants(set,c,i);
    let keys;
    try{keys=new Map([[-1,frame(a.normal)]]);}
    catch(e){throw Error(c.name+' '+i+' '+e.stack)}
    if(a.air){keys.set(3,frame(a.air));stats.air++}
    for(const [phase,alt] of a.exit||[]){keys.set(phase,frame(alt));stats.exits++}
-   stats.frames++;
+   if(!Array.isArray(solved))stats.frames++;
    return {name:(f.sprite||f.id)+'#'+c.name,keys};
   });
   return {c,slots};
@@ -393,6 +393,10 @@ async function main(){
    }
  }
  const all=[...tracks,...attacks,...extra,...weapons,...reaper,...customs,...bare];
+ const single=require('./single.cjs');
+ const added=single.extend(v,set,body,all);
+ all.push(...added);
+ Object.assign(stats,single.plan(v,all,added,dest));
  const airAddresses=new Set();
  for(const entry of all)for(const cell of entry.slots){
   if(cell.keys.has(3))airAddresses.add(cell.name.toLowerCase());

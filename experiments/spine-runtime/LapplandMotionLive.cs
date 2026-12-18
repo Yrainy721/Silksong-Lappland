@@ -7,20 +7,45 @@ using UnityEngine;
 using UnityEngine.InputSystem;
 using Lappland.Live;
 
-[BepInPlugin("local.lappland.motionlive","Lappland Motion Live","0.6.5")]
+[BepInPlugin("local.lappland.motionlive","Lappland Motion Live","0.6.6")]
 [BepInDependency("Stitchwork")]
 [DefaultExecutionOrder(31580)]
 public sealed class LapplandMotionLive : BaseUnityPlugin {
     SkeletonBank bank;
+    ScenePages scenes;
+    public int PageBindings {get{return scenes==null?0:scenes.Count;}}
+    public void SetPageBindings(bool apply){
+        if(scenes==null)return;
+        if(apply)scenes.Apply();else scenes.Restore();
+    }
+    bool SheetActive(){
+        if(!isActiveAndEnabled||paths==null)return false;
+        var active=paths();int matches=0;
+        if(active!=null)for(int i=0;i<active.Count;i++){
+            string s=active[i];
+            if(String.IsNullOrEmpty(s))continue;
+            string slug=s.TrimEnd('/','\\').Replace('\\','/');
+            if(slug.EndsWith("/Lappland_ElegantOmen/Stitchwork",StringComparison.OrdinalIgnoreCase))return false;
+            if(slug.EndsWith("/Lappland_Default/Stitchwork",StringComparison.OrdinalIgnoreCase))matches++;
+        }
+        return matches==1;
+    }
     readonly AttackSelector attacks=new AttackSelector();
     ReachScale lastReach;
     int seenCrests;
     Func<IReadOnlyList<string>> paths;
     IReadOnlyList<string> previous;
     bool eligible,failed,muted,shown,announced;
-    string packFile;
-    PackAir packAir;
-    bool packError;
+    Rigidbody2D body;
+    int motionVersion=-1;
+    bool dynamics=true;
+    public bool Dynamics {
+        get{return dynamics;}
+        set{if(dynamics==value)return;dynamics=value;if(bank!=null&&bank.motion!=null)bank.motion.Reset();}
+    }
+    public Vector2 MotionHead {get{return Ready?new Vector2(bank.motion.CenterX,bank.motion.CenterY):Vector2.zero;}}
+    public float MotionTail {get{return Ready?bank.motion.Trail:0;}}
+    public int MotionDirection {get{return Ready?bank.motion.Direction:0;}}
     int main;
     Mesh geometry;
     MeshRenderer layer,hidden;
@@ -45,7 +70,7 @@ public sealed class LapplandMotionLive : BaseUnityPlugin {
             if(value==!muted)return;
             muted=!value;
             if(muted)Hide();
-            else DropPackAir();
+
         }
     }
     void Awake(){
@@ -56,62 +81,42 @@ public sealed class LapplandMotionLive : BaseUnityPlugin {
             var t=Type.GetType("Stitchwork.Packs.PackManager, Stitchwork",true);
             paths=(Func<IReadOnlyList<string>>)Delegate.CreateDelegate(typeof(Func<IReadOnlyList<string>>),
                 t.GetProperty("ActivePackPaths",BindingFlags.Public|BindingFlags.Static).GetGetMethod());
-            Logger.LogInfo("Eight live crests available. F8 switches to the sprite pack.");
+            string pagePath=Path.Combine(Path.GetDirectoryName(Info.Location),"LapplandPages.lpa");
+            if(File.Exists(pagePath)){
+                scenes=new ScenePages(pagePath,SheetActive,s=>Logger.LogInfo(s),s=>Logger.LogError(s));
+            }
+            Logger.LogInfo("Default rig / eight crests. F8 toggles motion accents.");
         }catch(Exception e){Fail(e);}
     }
     void Select(){
         var active=paths();
         if(object.ReferenceEquals(previous,active))return;
         previous=active;
-        Hide();DropPackAir();
+        Hide();
         string root=null;
-        eligible=false;packFile=null;packError=false;
+        eligible=false;
         if(active!=null)for(int i=0;i<active.Count;i++){
             if(String.IsNullOrEmpty(active[i]))continue;
             string p=active[i].TrimEnd('/','\\');
             if(!String.Equals(Path.GetFileName(p),"Stitchwork",StringComparison.OrdinalIgnoreCase))continue;
             string slug=Path.GetFileName(Path.GetDirectoryName(p));
-            if(slug!="Lappland_ElegantOmen"&&slug!="Lappland_Default")continue;
+            if(slug=="Lappland_ElegantOmen"){root=null;eligible=false;break;}
+            if(slug!="Lappland_Default")continue;
             if(root!=null){root=null;eligible=false;break;}
             root=p;eligible=slug=="Lappland_Default";
         }
-        if(root!=null){
-            // Old installations may still load the original selector. Never
-            // let two components write the player's material property block.
-            if(BepInEx.Bootstrap.Chainloader.PluginInfos.ContainsKey("local.lappland.air"))
-                Logger.LogWarning("External Lappland Air detected. Skipping built-in sprite variants.");
-            else packFile=Path.Combine(root,"LapplandAir-052.bin");
-        }
-        if(!eligible){ReleaseRig();return;}
+        if(!eligible){if(scenes!=null)scenes.Restore();ReleaseRig();return;}
         if(!failed&&bank==null){
             bank=new SkeletonBank();
-            bank.Read();
+            var timer=System.Diagnostics.Stopwatch.StartNew();
+            bank.Read(Path.Combine(Path.GetDirectoryName(Info.Location),"LapplandDefault.lsr"));
+            Logger.LogInfo("Rig stream "+timer.ElapsedMilliseconds+" ms");
             Logger.LogInfo("Motion bank ready: "+bank.clips.Count+" Knight + "+bank.cloakless.Count+" cloakless + "+bank.hunter.Count+" Hunter + "+bank.wanderer.Count+" Wanderer + "+bank.ExtraCount+" Beast/Shaman + "+bank.WeaponCount+" Architect/Witch/Seafarer + "+bank.ReaperCount+" Reaper / "+bank.frameCount+" frames / "+(bank.bones.Length-1)+" bones");
         }
     }
-    void DropPackAir(){
-        if(packAir!=null)packAir.Dispose();
-        packAir=null;
-    }
-    public int PackTextureCount {get{return packAir==null?0:packAir.Count;}}
-    // Only the sprite branch may use the old air poses. A fault here
-    // leaves both the ordinary Stitchwork outfit and the rig available.
-    public bool DrawPackAir(tk2dSprite sprite,MeshRenderer mesh,bool airborne){
-        if((Ready&&!muted)||packFile==null||packError||!airborne||!sprite||!mesh||
-           !mesh.enabled||mesh.forceRenderingOff||!mesh.gameObject.activeInHierarchy){
-            if(packAir!=null)packAir.Reset();
-            return false;
-        }
-        try{
-            if(packAir==null)packAir=new PackAir(packFile);
-            return packAir.Draw(sprite,mesh);
-        }catch(Exception e){
-            DropPackAir();packError=true;
-            Logger.LogWarning("Sprite air variants unavailable: "+e.Message);
-            return false;
-        }
-    }
     void Hide(){
+        if(bank!=null&&bank.motion!=null)bank.motion.Reset();
+        motionVersion=-1;
         if(layer)layer.enabled=false;
         if(shown&&hidden)hidden.forceRenderingOff=false;
         shown=false;hidden=null;last=null;phase=-2;channel=-1;
@@ -122,19 +127,19 @@ public sealed class LapplandMotionLive : BaseUnityPlugin {
         if(geometry)Destroy(geometry);
         if(bank!=null&&bank.atlas)Destroy(bank.atlas);
         layer=null;geometry=null;bank=null;uploaded=null;announced=false;
-        hero=null;heroSprite=null;heroMesh=null;attacks.Clear();seenCrests=0;
+        hero=null;body=null;heroSprite=null;heroMesh=null;attacks.Clear();seenCrests=0;
     }
     void Fail(Exception error){
         failed=true;
         ReleaseRig();
-        Logger.LogError("Keeping the installed sprite pack. "+error);
+        Logger.LogError("Cannot draw the live rig. "+error);
     }
     void Release(){
-        DropPackAir();ReleaseRig();
-        previous=null;eligible=false;packFile=null;
+        ReleaseRig();
+        previous=null;eligible=false;
     }
-    void OnDisable(){Release();}
-    void OnDestroy(){Release();if(Instance==this)Instance=null;}
+    void OnDisable(){if(scenes!=null)scenes.Restore();Release();}
+    void OnDestroy(){if(scenes!=null){scenes.Dispose();scenes=null;}Release();if(Instance==this)Instance=null;}
     bool Fallback(){Hide();return false;}
 
     void Attach(tk2dSprite sprite){
@@ -162,12 +167,13 @@ public sealed class LapplandMotionLive : BaseUnityPlugin {
         return clip=="Sprint Air"||clip=="Sprint Air Loop"||clip=="Sprint Air Short"||
             clip=="Air Dash"||clip=="Shuttlecock";
     }
-    void Paint(Slot cell,Segment next,float t,Vector3 scale,Color32 tint,ReachScale reach) {
+    void Paint(Slot cell,Segment next,float t,Vector3 scale,Color32 tint,ReachScale reach,MotionDynamics motion) {
+        int version=motion==null?0:motion.Version;
         bool reset=uploaded!=next;
         bool change=lastScale!=scale;
         int n=next.uv.Length;
-        if(reset||t!=lastTime||change||!reach.Same(lastReach)){
-            next.Skin(t,bank.parents,bank.bones,bank.positions,scale.x,scale.y);
+        if(reset||version!=motionVersion||t!=lastTime||change||!reach.Same(lastReach)){
+            next.Skin(t,bank.parents,bank.bones,bank.positions,scale.x,scale.y,motion);
             if(next.reaper!=null)next.reaper.Apply(bank.positions,t,scale.x,scale.y,cell.guide.Goal(cell,t,reach));
             if(next.blade!=null)next.blade.Apply(bank.positions,t,scale.x,scale.y,reach);
             if(next.spin!=null)next.spin.Apply(bank.positions,t,scale.x,scale.y,reach,bank.bones[0]);
@@ -188,10 +194,10 @@ public sealed class LapplandMotionLive : BaseUnityPlugin {
             }
             geometry.SetColors(bank.colors,0,n);
         }
-        lastReach=reach;lastScale=scale;lastTint=tint;lastTime=t;uploaded=next;
+        motionVersion=version;lastReach=reach;lastScale=scale;lastTint=tint;lastTime=t;uploaded=next;
     }
     // Also used by the isolated title-scene tests. No gameplay writes.
-    public bool Draw(tk2dSprite sprite,MeshRenderer mesh,tk2dSpriteAnimationClip clip,int i,float t,bool airborne=false,HeroController.ConfigGroup equipped=null,bool rage=false) {
+    public bool Draw(tk2dSprite sprite,MeshRenderer mesh,tk2dSpriteAnimationClip clip,int i,float t,bool airborne=false,HeroController.ConfigGroup equipped=null,bool rage=false,Vector2? velocity=null,float facing=1f,float delta=0f) {
         if(!Ready||muted||!sprite||!mesh||!mesh.enabled||!mesh.gameObject.activeInHierarchy||
            (!shown&&mesh.forceRenderingOff)||clip==null||clip.name==null||clip.frames==null||
            i<0||i>=clip.frames.Length||!(t>=0&&t<=1))return Fallback();
@@ -203,7 +209,7 @@ public sealed class LapplandMotionLive : BaseUnityPlugin {
         // one. Its display name is not stable. The actual collection object,
         // slot, ID, frame count and exported address must all agree.
         bool bare=bank.cloakless.TryGetValue(clip.name,out track)&&track.Length==clip.frames.Length&&
-            String.Equals(def.name,track[i].name,StringComparison.OrdinalIgnoreCase);
+            track[i].Matches(def.name);
         if(!bare&&!bank.clips.TryGetValue(clip.name,out track)){
             crest=attacks.Identify(equipped,rage);
             if(crest==0||!bank.Find(attacks.TrackGroup(clip.name),clip.name,out track))return Fallback();
@@ -216,7 +222,7 @@ public sealed class LapplandMotionLive : BaseUnityPlugin {
             if(crest!=7||clip.name!="Revenge Slash"||f.spriteId!=cell.anonymous||
                !String.IsNullOrEmpty(def.name)||sprite.Collection.spriteCollectionName!="Hornet CrestWeapon Whip Cln")
                 return Fallback();
-        }else if(!String.Equals(def.name,cell.name,StringComparison.OrdinalIgnoreCase))return Fallback();
+        }else if(!cell.Matches(def.name))return Fallback();
         var mat=mesh.sharedMaterial;
         if(!mat||!mat.HasProperty(main))return Fallback();
         if(shown&&hidden!=mesh)Hide();
@@ -236,7 +242,15 @@ public sealed class LapplandMotionLive : BaseUnityPlugin {
         int variant=channel>=0&&cell.variants[channel+1]!=null?channel+1:phase<0?0:phase+1;
         Segment seg=airborne&&cell.variants[4]!=null?cell.variants[4]:cell.variants[variant];
         var reach=cell.route==Strike.None?new ReachScale():attacks.Measure(cell,hero&&heroSprite==sprite);
-        Paint(cell,seg,t,sprite.scale,sprite.VertexColor,reach);
+        var scale=sprite.scale;
+        MotionDynamics motion=null;
+        if(dynamics&&velocity.HasValue){
+            motion=bank.motion;
+            float keyTime=t;
+            seg=motion.Travel(bare?bank.cloakless:bank.clips,clip.name,i,track.Length,crest,seg,ref t);
+            scale.x*=motion.Step(clip.name,i,keyTime,crest,phase,velocity.Value,facing,seg.orientation,delta);
+        }
+        Paint(cell,seg,t,scale,sprite.VertexColor,reach,motion);
         if(crest!=0&&(seenCrests&(1<<crest))==0){
             seenCrests|=1<<crest;
             Logger.LogInfo("Attack rig active: "+Crests[crest]+" / "+clip.name+" / "+cell.route);
@@ -269,30 +283,31 @@ public sealed class LapplandMotionLive : BaseUnityPlugin {
         float fps=animator.ClipFps>0f?animator.ClipFps:clip.fps;
         float raw=animator.ClipTimeSeconds*fps;
         if(!(raw>=0f)||float.IsInfinity(raw))return Fallback();
+        bool drive=hero&&heroSprite==sprite&&body;
+        Vector2? speed=drive?(Vector2?)body.linearVelocity:null;
+        float face=drive&&sprite.transform.localToWorldMatrix.m00*sprite.scale.x>0?-1f:1f;
         int i=animator.CurrentFrame;
         if(i==clip.frames.Length&&clip.wrapMode==tk2dSpriteAnimationClip.WrapMode.Once)
-            return Draw(sprite,mesh,clip,i-1,0,airborne,equipped,rage);
+            return Draw(sprite,mesh,clip,i-1,0,airborne,equipped,rage,speed,face,Time.deltaTime);
         // The public clock divides and multiplies by FPS. If the round trip
         // crossed a boundary, trust the actual tk2d cell for the side of it.
         int tick=(int)raw;
         float t=raw-tick;
         if(ClockIndex(clip,tick)!=i)t=t>.5f?0f:1f;
-        return Draw(sprite,mesh,clip,i,t,airborne,equipped,rage);
+        return Draw(sprite,mesh,clip,i,t,airborne,equipped,rage,speed,face,Time.deltaTime);
     }
     void StopFrame(){
         Hide();
-        if(packAir!=null)packAir.Reset();
     }
     void LateUpdate(){
         if(paths==null)return;
         try{
             Select();
             if(Ready&&Keyboard.current!=null&&Keyboard.current.f8Key.wasPressedThisFrame){
-                LiveEnabled=!LiveEnabled;
-                Logger.LogInfo(muted?"Live rig off, original pack active":"Live rig on");
+                Dynamics=!Dynamics;
+                Logger.LogInfo(Dynamics?"Motion accents enabled":"Motion accents disabled, rig still active");
             }
-            bool useRig=Ready&&!muted;
-            if(!useRig&&(packFile==null||packError))return;
+            if(!Ready||muted)return;
             var h=HeroController.UnsafeInstance;
             if(!h||!h.isActiveAndEnabled||h.cState==null||h.cState.dead||h.cState.hazardDeath||
                h.cState.hazardRespawning||h.cState.transitioning||h.cState.swimming){
@@ -300,10 +315,10 @@ public sealed class LapplandMotionLive : BaseUnityPlugin {
             }
             if(hero!=h||!heroSprite||!heroMesh){
                 StopFrame();hero=h;heroSprite=h.GetComponent<tk2dSprite>();heroMesh=h.GetComponent<MeshRenderer>();
+                body=h.GetComponent<Rigidbody2D>();
             }
             var c=h.cState;
             bool inAir=!c.onGround&&!c.wallSliding&&!c.wallClinging&&!c.wallScrambling;
-            if(!useRig){DrawPackAir(heroSprite,heroMesh,inAir);return;}
             if(!h.AnimCtrl){Hide();return;}
             if(Follow(heroSprite,heroMesh,h.AnimCtrl.animator,inAir,h.CurrentConfigGroup,h.WarriorState.IsInRageMode)&&!announced){
                 announced=true;Logger.LogInfo("Live rig active on "+heroSprite.CurrentSprite.name);
